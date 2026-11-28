@@ -290,3 +290,14 @@ WorldMapFrame.IsShown = function() return MAP_SHOWN end
 WorldMapFrame.OnMapChanged = function() end
 HOOKS = {}
 function hooksecurefunc(t, name, fn) HOOKS[#HOOKS + 1] = { t, name, fn } end
+Enum = Enum or {}
+Enum.UIMapType = { Cosmic = 0, World = 1, Continent = 2, Zone = 3, Dungeon = 4, Micro = 5, Orphan = 6 }
+-- Eastern Kingdoms (1415) holds Elwynn (1429) and Stormwind (1453) at these spots.
+MAP_RECTS = { ["1429>1415"] = { 0.40, 0.50, 0.70, 0.80 }, ["1453>1415"] = { 0.38, 0.42, 0.66, 0.70 } }
+C_Map.GetMapRectOnMap = function(src, view) local r = MAP_RECTS[src .. ">" .. view]; if r then return r[1], r[2], r[3], r[4] end end
+C_Map.GetMapChildrenInfo = function(map) if map == 1415 then return { { mapID = 1429 }, { mapID = 1453 } } end return {} end
+local baseInfo = C_Map.GetMapInfo
+C_Map.GetMapInfo = function(map)
+    if map == 1415 then return { name = "Eastern Kingdoms", mapType = 2 } end
+    local i = baseInfo(map); i.mapType = 3; return i
+end

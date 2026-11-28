@@ -32,7 +32,8 @@ local DEFAULTS = {
     -- private markers only you see (Markers.lua): on, the bar while grouped, the bar when solo too
     marks = { on = true, bar = true, barSolo = false, point = "TOP", x = 0, y = -60 },
     cameraSnap = false, -- after looking around with left-click, snap the camera straight back (Camera.lua)
-    mapQuests = true, -- "!" on the world map at every quest giver you can pick up from (MapQuests.lua)
+    mapQuests = true, -- "!" givers, "?" turn-ins and objective dots on the world map (MapQuests.lua)
+    mapTarget = true, -- the arrow's target (and next travel stop) on the world map (MapQuests.lua)
     highlight = true, -- color the current route quest green in the quest tracker
     autoTrack = true, -- add the current route quest to the quest tracker (once per step)
     questMobs = true, -- skull over the nameplates of mobs you still need for a quest (QuestMobs.lua)
@@ -269,7 +270,8 @@ local HELP = {
     "/cql repair - toggle repairing all gear automatically at vendors that repair (hold Shift to skip once)",
     "/cql sell - toggle selling grey items automatically at vendors (hold Shift to skip once)",
     "/cql xp - toggle the XP tracker on the guide (/cql xp reset starts a new session)",
-    "/cql mapquests - toggle the ! markers on the world map for every quest you can pick up",
+    "/cql mapquests - toggle the quest markers on the world map (! to pick up, ? to turn in, dots for objectives)",
+    "/cql maptarget - toggle showing where the arrow points on the world map",
     "/cql camera - toggle snapping the camera straight back after you look around with left-click",
     "/cql mark - show or hide the private marker bar; /cql mark star (or 1-8) marks your target, /cql mark clear removes all",
     "/cql item - toggle the quest item button (Shift-drag to move it; bind a key in Key Bindings)",
@@ -317,6 +319,9 @@ SlashCmdList.COSMIKSQL = function(input)
         ns.XP:Toggle()
     elseif cmd == "mapquests" or cmd == "map" or cmd == "pins" then
         ns.MapQuests:Toggle()
+        ns.Guide:UpdateToggles()
+    elseif cmd == "maptarget" then
+        ns.MapQuests:ToggleTarget()
         ns.Guide:UpdateToggles()
     elseif cmd == "camera" or cmd == "cam" or cmd == "snap" then
         ns.Camera:Toggle()

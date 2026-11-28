@@ -22,7 +22,7 @@ const list = (a) => (a.length ? "{" + a.join(",") + "}" : "0");
 
 function allianceNpc(id) {
   const r = D.db.npcs[id];
-  return r && String(r[13] || "").includes("A");
+  return r && String(r[13] || "") !== "H"; // Alliance-friendly or neutral (no flag); Horde-only givers are out
 }
 
 const lines = [];

@@ -5,7 +5,8 @@
 -- On by default; Options > Display, or /cql mapquests.
 --
 -- Data: ns.QuestStartData (Routes/<Flavor>/QuestStarts.lua, dev/tools/build-queststarts.js).
--- Markers are drawn on zone maps; one marker per giver spot lists all of its quests.
+-- One marker per giver spot lists all of its quests. Also drawn: turn-ins (?) and objectives (dots)
+-- for quests in your log, and the arrow's target; on continent maps as well as zone maps.
 local _, ns = ...
 local MQ = { pins = {}, byMap = nil }
 ns.MapQuests = MQ
@@ -98,6 +99,94 @@ function MQ:Markers(map)
     return out
 end
 
+------------------------------------------------------------------ what to draw
+-- Besides the "!" givers: for quests in your log, a "?" where to turn in a finished one and a
+-- small dot at each unfinished objective; and the arrow's target (with the next travel stop
+-- when there is one). On a continent map everything from its zones is drawn, smaller.
+
+local KIND = {
+    start = { tex = ICON, zone = 18, cont = 11, level = 3 },
+    turnin = { tex = "Interface\\GossipFrame\\ActiveQuestIcon", zone = 18, cont = 13, level = 4 },
+    objective = { tex = "Interface\\COMMON\\Indicator-Yellow", zone = 12, cont = 8, level = 2 },
+    hop = { tex = "Interface\\COMMON\\Indicator-Green", zone = 16, cont = 12, level = 5 },
+    target = { tex = "Interface\\AddOns\\CosmiksQL\\Media\\Arrow", zone = 26, cont = 22, level = 6, green = true },
+}
+MQ.KIND = KIND
+
+local rects = {}
+-- Where a spot on `src` (0-100) is on `view` (0-100), or nil when `src` isn't on that map.
+function MQ:Project(src, x, y, view)
+    if src == view then return x, y end
+    local key = src .. ">" .. view
+    local r = rects[key]
+    if r == nil then
+        r = false
+        if C_Map and C_Map.GetMapRectOnMap then
+            local ok, minX, maxX, minY, maxY = pcall(C_Map.GetMapRectOnMap, src, view)
+            if ok and type(minX) == "number" and maxX and maxX > minX and maxY > minY then r = { minX, maxX, minY, maxY } end
+        end
+        rects[key] = r
+    end
+    if not r then return nil end
+    return (r[1] + x / 100 * (r[2] - r[1])) * 100, (r[3] + y / 100 * (r[4] - r[3])) * 100
+end
+
+-- The zone maps to gather markers from for the map being looked at, and whether it's a continent.
+function MQ:Zones(view)
+    local info = C_Map.GetMapInfo and C_Map.GetMapInfo(view)
+    local continent = info and Enum and Enum.UIMapType and info.mapType == Enum.UIMapType.Continent
+    if not continent then return { view }, false end
+    local out = {}
+    local ok, kids = pcall(C_Map.GetMapChildrenInfo, view, nil, true)
+    if ok and type(kids) == "table" then
+        for _, k in ipairs(kids) do
+            if k.mapID and k.mapID >= 1411 and k.mapID <= 1458 then out[#out + 1] = k.mapID end
+        end
+    end
+    return out, true
+end
+
+-- Everything to draw on `view`: { kind, x, y (on view), src, sx, sy (on its own map), ... }.
+function MQ:Items(view)
+    local items = {}
+    local zones, continent = self:Zones(view)
+    local function Add(kind, src, x, y, t)
+        local vx, vy = self:Project(src, x, y, view)
+        if not vx or vx < 0 or vx > 100 or vy < 0 or vy > 100 then return end
+        t.kind, t.x, t.y, t.src, t.sx, t.sy = kind, vx, vy, src, x, y
+        items[#items + 1] = t
+    end
+    local onView = {}
+    for _, z in ipairs(zones) do onView[z] = true end
+    if ns.db.mapQuests then
+        for _, z in ipairs(zones) do
+            for _, m in ipairs(self:Markers(z)) do
+                if m.open or not continent then Add("start", z, m.x, m.y, { marker = m }) end
+            end
+        end
+        -- Quests in your log: turn-ins and unfinished objectives (the same spots focus uses).
+        for qid, q in pairs(ns.Quests.log or {}) do
+            local ok, places = pcall(ns.Focus.Places, ns.Focus, qid, q)
+            for _, p in ipairs(ok and places or {}) do
+                if p.map and onView[p.map] then
+                    Add(p.type == "turnin" and "turnin" or "objective", p.map, p.x, p.y,
+                        { qid = qid, quest = q.title, note = p.note, npc = p.npc })
+                end
+            end
+        end
+    end
+    if ns.db.mapTarget then
+        local t = ns:ArrowTarget()
+        if t and t.map and t.x then
+            local label, text = ns.Engine:Describe(t)
+            Add("target", t.map, t.x, t.y, { text = (label or "") .. " " .. (text or "") })
+            local hop = ns.Travel:Hop(t)
+            if hop and hop.map then Add("hop", hop.map, hop.x, hop.y, { text = hop.text }) end
+        end
+    end
+    return items, continent
+end
+
 ------------------------------------------------------------------ drawing
 local function Canvas()
     if not WorldMapFrame then return nil end
@@ -109,68 +198,105 @@ local function Pin(i, canvas)
     local p = MQ.pins[i]
     if not p then
         p = CreateFrame("Button", nil, canvas)
-        p:SetSize(SIZE, SIZE)
         p:SetFrameStrata("HIGH")
         p.tex = p:CreateTexture(nil, "OVERLAY")
         p.tex:SetAllPoints()
-        p.tex:SetTexture(ICON)
         p:SetScript("OnEnter", function(self) MQ:Tooltip(self) end)
         p:SetScript("OnLeave", GameTooltip_Hide)
-        p:SetScript("OnClick", function(self)
-            local m = self.marker
-            if m then ns:GoTo(m.giver, "", self.map, m.x, m.y) end
-        end)
+        p:SetScript("OnClick", function(self) MQ:Click(self.item) end)
         MQ.pins[i] = p
     end
     return p
 end
 
-function MQ:Tooltip(pin)
-    local m = pin.marker
-    if not m then return end
-    GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
-    GameTooltip:AddLine(m.giver, 1, 1, 1)
-    for _, q in ipairs(m.quests) do
-        local d = ns.QuestStartData[q[1]]
-        if q[2] == "open" then
-            GameTooltip:AddLine(string.format("[%d] %s", d[1], d[5]), 1, 0.82, 0)
-        else
-            GameTooltip:AddLine(string.format("[%d] %s  (from level %d)", d[1], d[5], d[2]), 0.6, 0.6, 0.6)
-        end
+function MQ:Click(it)
+    if not it then return end
+    if it.kind == "start" then
+        ns:GoTo(it.marker.giver, "", it.src, it.sx, it.sy)
+    elseif it.kind == "turnin" or it.kind == "objective" then
+        if ns.db.focus then ns.Focus:Pick(it.qid) else ns:GoTo(it.npc or it.quest, "", it.src, it.sx, it.sy) end
     end
-    GameTooltip:AddLine("Click: point the arrow here.", 0.25, 0.88, 0.4)
+end
+
+function MQ:Tooltip(pin)
+    local it = pin.item
+    if not it then return end
+    GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
+    if it.kind == "start" then
+        local m = it.marker
+        GameTooltip:AddLine(m.giver, 1, 1, 1)
+        for _, q in ipairs(m.quests) do
+            local d = ns.QuestStartData[q[1]]
+            if q[2] == "open" then
+                GameTooltip:AddLine(string.format("[%d] %s", d[1], d[5]), 1, 0.82, 0)
+            else
+                GameTooltip:AddLine(string.format("[%d] %s  (from level %d)", d[1], d[5], d[2]), 0.6, 0.6, 0.6)
+            end
+        end
+        GameTooltip:AddLine("Click: point the arrow here.", 0.25, 0.88, 0.4)
+    elseif it.kind == "turnin" then
+        GameTooltip:AddLine("Turn in: " .. (it.quest or "?"), 1, 0.82, 0)
+        if it.npc then GameTooltip:AddLine(it.npc, 1, 1, 1) end
+        GameTooltip:AddLine("Click: point the arrow at this quest.", 0.25, 0.88, 0.4)
+    elseif it.kind == "objective" then
+        GameTooltip:AddLine(it.quest or "?", 1, 0.82, 0)
+        if it.note then GameTooltip:AddLine(it.note, 1, 1, 1) end
+        GameTooltip:AddLine("Click: point the arrow at this quest.", 0.25, 0.88, 0.4)
+    elseif it.kind == "target" then
+        GameTooltip:AddLine("The arrow is pointing here", 0.25, 0.88, 0.4)
+        GameTooltip:AddLine(it.text or "", 1, 1, 1, true)
+    elseif it.kind == "hop" then
+        GameTooltip:AddLine("Next stop on the way", 0.25, 0.88, 0.4)
+        GameTooltip:AddLine(it.text or "", 1, 1, 1, true)
+    end
     GameTooltip:Show()
 end
 
 function MQ:Refresh()
     local canvas = Canvas()
     if not canvas then return end
-    local shown = ns.db.mapQuests and WorldMapFrame:IsShown()
-    local map = shown and WorldMapFrame:GetMapID()
-    local markers = map and self:Markers(map) or {}
+    local view = WorldMapFrame:IsShown() and WorldMapFrame:GetMapID()
+    local items, continent = {}, false
+    if view and (ns.db.mapQuests or ns.db.mapTarget) then items, continent = self:Items(view) end
     local okW, w = pcall(canvas.GetWidth, canvas)
     local okH, h = pcall(canvas.GetHeight, canvas)
     local okS, scale = pcall(WorldMapFrame.GetCanvasScale, WorldMapFrame)
     if not (okW and okH) then return end
     scale = (okS and type(scale) == "number" and scale > 0) and scale or 1
-    for i, m in ipairs(markers) do
+    local base = (canvas.GetFrameLevel and canvas:GetFrameLevel()) or 0
+    if type(base) ~= "number" then base = 0 end
+    for i, it in ipairs(items) do
+        local k = KIND[it.kind]
         local p = Pin(i, canvas)
-        p.marker, p.map = m, map
+        p.item = it
+        p.marker = it.marker -- quest givers only
+        local size = continent and k.cont or k.zone
+        p:SetSize(size, size)
+        p.tex:SetTexture(k.tex)
+        if k.green then p.tex:SetVertexColor(ns.UI.GREEN[1], ns.UI.GREEN[2], ns.UI.GREEN[3]) else p.tex:SetVertexColor(1, 1, 1) end
+        local grey = it.kind == "start" and not it.marker.open
+        p.tex:SetDesaturated(grey)
+        p.tex:SetAlpha(grey and 0.7 or 1)
+        if p.SetFrameLevel then p:SetFrameLevel(base + 10 + k.level) end
         -- Keep the icon the same size on screen however far the map is zoomed in.
         p:SetScale(1 / scale)
         p:ClearAllPoints()
-        p:SetPoint("CENTER", canvas, "TOPLEFT", m.x / 100 * w * scale, -m.y / 100 * h * scale)
-        p.tex:SetDesaturated(not m.open)
-        p.tex:SetAlpha(m.open and 1 or 0.7)
+        p:SetPoint("CENTER", canvas, "TOPLEFT", it.x / 100 * w * scale, -it.y / 100 * h * scale)
         p:Show()
     end
-    for i = #markers + 1, #self.pins do self.pins[i]:Hide(); self.pins[i].marker = nil end
-    self.shownCount = #markers
+    for i = #items + 1, #self.pins do self.pins[i]:Hide(); self.pins[i].item, self.pins[i].marker = nil, nil end
+    self.shownCount, self.items = #items, items
 end
 
 function MQ:Toggle()
     ns.db.mapQuests = not ns.db.mapQuests
     ns.Print("Quest markers on the world map %s.", ns.OnOff(ns.db.mapQuests))
+    self:Refresh()
+end
+
+function MQ:ToggleTarget()
+    ns.db.mapTarget = not ns.db.mapTarget
+    ns.Print("Arrow target on the world map %s.", ns.OnOff(ns.db.mapTarget))
     self:Refresh()
 end
 
@@ -182,8 +308,21 @@ function MQ:Enable()
         if WorldMapFrame[method] then hooksecurefunc(WorldMapFrame, method, Again) end
     end
     local f = CreateFrame("Frame")
-    for _, e in ipairs({ "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_REMOVED", "PLAYER_LEVEL_UP" }) do
+    for _, e in ipairs({ "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_LOG_UPDATE", "PLAYER_LEVEL_UP" }) do
         pcall(f.RegisterEvent, f, e)
     end
-    f:SetScript("OnEvent", function() C_Timer.After(0.5, Again) end)
+    local queued = false
+    f:SetScript("OnEvent", function()
+        if queued then return end
+        queued = true
+        C_Timer.After(0.5, function() queued = false; Again() end)
+    end)
+    -- The arrow's target moves as you play; keep the map's copy of it current while it's open.
+    local elapsed = 0
+    f:SetScript("OnUpdate", function(_, dt)
+        elapsed = elapsed + dt
+        if elapsed < 2 then return end
+        elapsed = 0
+        if ns.db.mapTarget then Again() end
+    end)
 end

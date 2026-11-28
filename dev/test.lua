@@ -301,7 +301,7 @@ check(ns.db.auto.accept == false and ns.db.auto.turnin == false and not opt.ques
 SlashCmdList.COSMIKSQL("auto")
 check(ns.db.auto.accept and opt.quests.on, "/cql auto turns it back on and updates the options window")
 for _, key in ipairs({ "autoskip", "focus", "autowatch", "track", "highlight", "item", "trainer", "xp", "skulls", "farplates",
-    "lock", "repair", "sell", "marks", "camera", "mapquests" }) do
+    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget" }) do
     local r = opt[key]
     local before = r and r.on
     if r then click(r) end
@@ -874,10 +874,46 @@ check(onePin and not onePin.marker.open, "a not-yet quest's marker is drawn grey
 ns.manual = nil; click(onePin)
 check(ns.manual and ns.manual.npc == "Farmer" and ns.manual.map == 1429 and ns.manual.x == 30, "clicking a marker points the arrow at its giver")
 ns:ClearGoTo()
+-- The continent map: zone markers drawn at their place on the continent, only the open ones.
+local function Find(items, kind, test) for _, it in ipairs(items) do if it.kind == kind and (not test or test(it)) then return it end end end
+local cont, isCont = MQ:Items(1415)
+local th = Find(cont, "start", function(it) return it.marker.giver == "Deputy Willem" end)
+check(isCont and th and math.abs(th.x - 44.82) < 0.01 and math.abs(th.y - 74.29) < 0.01,
+    "continent map: Elwynn's markers are drawn at their spot on the Eastern Kingdoms")
+check(not Find(cont, "start", function(it) return it.marker.giver == "Farmer" end), "continent map: greyed not-yet quests are left off to keep it tidy")
+-- Quests in your log: a ? at the turn-in when finished, dots at unfinished objectives.
+ns.QuestLocData[999010] = { "Farmer Ray", 1429, 30, 30, "Wolf Pelt", 1429, 60, 60 }
+LOG = { { id = 999010, title = "Pelts for Ray", objs = { { "Wolf Pelt: 1/5", false } } } }; ns:Refresh()
+local zone = MQ:Items(1429)
+local dot = Find(zone, "objective", function(it) return it.qid == 999010 end)
+check(dot and dot.x == 60 and dot.y == 60 and not Find(zone, "turnin", function(it) return it.qid == 999010 end),
+    "a quest in your log: a dot where its unfinished objective is")
+LOG[1].complete = true; LOG[1].objs[1][2] = true; ns:Refresh()
+zone = MQ:Items(1429)
+local qm = Find(zone, "turnin", function(it) return it.qid == 999010 end)
+check(qm and qm.x == 30 and qm.npc == "Farmer Ray" and not Find(zone, "objective", function(it) return it.qid == 999010 end),
+    "...and once it's finished, a ? at the turn-in instead")
+ns.char.focus = ns.char.focus or {}
+MQ:Click(qm)
+check(ns.char.focus[999010], "clicking a ? points the arrow at that quest")
+ns.Focus:Clear()
+LOG = {}; ns:Refresh(); ns.QuestLocData[999010] = nil
+-- The arrow's target, on the zone map and the continent map.
+ns:GoTo("Hogger", "", 1429, 26, 91)
+local tz = Find(MQ:Items(1429), "target")
+local tc = Find(MQ:Items(1415), "target")
+check(tz and tz.x == 26 and tz.y == 91 and tc and math.abs(tc.x - 42.6) < 0.01 and math.abs(tc.y - 79.1) < 0.01,
+    "the arrow's target shows on the zone map and on the continent map")
+SlashCmdList.COSMIKSQL("maptarget")
+check(not Find(MQ:Items(1429), "target"), "/cql maptarget hides it")
+SlashCmdList.COSMIKSQL("maptarget")
+ns:ClearGoTo()
+SlashCmdList.COSMIKSQL("maptarget") -- off for the next check
 SlashCmdList.COSMIKSQL("mapquests")
 local anyShown = false
 for _, p in ipairs(MQ.pins) do if p.shown then anyShown = true end end
 check(not ns.db.mapQuests and not anyShown, "/cql mapquests hides them all")
+SlashCmdList.COSMIKSQL("maptarget")
 SlashCmdList.COSMIKSQL("mapquests")
 MAP_SHOWN = false; MQ:Refresh()
 for id = 999001, 999006 do ns.QuestStartData[id] = nil; COMPLETED[id] = nil end
