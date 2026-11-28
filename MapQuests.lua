@@ -240,7 +240,17 @@ function MQ:Tooltip(pin)
         GameTooltip:AddLine("Click: point the arrow at this quest.", 0.25, 0.88, 0.4)
     elseif it.kind == "objective" then
         GameTooltip:AddLine(it.quest or "?", 1, 0.82, 0)
-        if it.note then GameTooltip:AddLine(it.note, 1, 1, 1) end
+        GameTooltip:AddLine("Quest objective: go here for", 0.7, 0.7, 0.7)
+        -- What's left to do, straight from your quest log ("Mottled Screecher slain: 3/10").
+        local q = ns.Quests.log[it.qid]
+        local listed = false
+        for _, o in ipairs(q and q.objectives or {}) do
+            if not o.done and type(o.text) == "string" then
+                local mine = not it.note or o.text:lower():find(it.note:lower(), 1, true)
+                if mine then GameTooltip:AddLine("- " .. o.text, 1, 1, 1); listed = true end
+            end
+        end
+        if not listed and it.note then GameTooltip:AddLine("- " .. it.note, 1, 1, 1) end
         GameTooltip:AddLine("Click: point the arrow at this quest.", 0.25, 0.88, 0.4)
     elseif it.kind == "target" then
         GameTooltip:AddLine("The arrow is pointing here", 0.25, 0.88, 0.4)
