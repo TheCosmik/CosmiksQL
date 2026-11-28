@@ -36,6 +36,8 @@ local function Items()
             function() return db.xpTracker end, function() ns.XP:Toggle() end },
         { "mapquests", "Quest markers on the map", "On the world map and continent map: a yellow ! at every quest giver you can pick up from (even in places you haven't explored), a ? where to turn in finished quests, and dots at unfinished objectives. Done quests disappear; a grey ! means you're a level or two short.",
             function() return db.mapQuests end, function() ns.MapQuests:Toggle() end },
+        { "minimap", "Markers on the minimap", "The same quest markers (!, ?, objective dots) on the minimap for whatever is in range, plus the arrow's target, which stays on the minimap's edge when it's further away.",
+            function() return db.minimapQuests end, function() ns.MinimapQuests:Toggle() end },
         { "maptarget", "Arrow target on the map", "A green arrow on the world map where the CosmiksQL arrow is pointing, plus a green dot at the next travel stop on the way.",
             function() return db.mapTarget end, function() ns.MapQuests:ToggleTarget() end },
         { "skulls", "Quest mob skulls", "A skull over mobs you still need to kill for a quest. Needs enemy nameplates (V).",

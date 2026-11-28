@@ -63,6 +63,7 @@ Elite, group, dungeon, profession and raid-attunement quests are left out. The r
   - **Quests in your log:** a yellow **?** where to turn in a finished quest, and small yellow dots at its unfinished objectives. Click either to point the arrow at that quest.
   - **Continent map too:** everything shows on the continent map (smaller, and only quests you can pick up now) as well as on zone maps.
 - **Arrow target on the map** (on by default, `/cql maptarget`): a green arrow on the world map and the continent map where the CosmiksQL arrow is pointing, and a green dot at the next travel stop on the way (the flight master or boat you're heading for).
+- **Markers on the minimap** (on by default, `/cql minimap`): the same **!**, **?** and objective dots on the minimap for whatever is in its range, and the green arrow target, which stays on the minimap's edge when it's further away so it points the way. Follows the minimap's zoom and the game's Rotate Minimap setting. Hover and click work as on the world map.
 - **Quest mob skulls**: a skull appears above every mob you still need to kill for a quest in your log, whether for a kill objective or because it drops an item you're collecting. It disappears once that objective is done. Only you see it.
   - Needs **enemy nameplates** on (press **V**).
   - **Range:** skulls can only appear on mobs that have a nameplate. CosmiksQL raises the game's nameplate distance (`nameplateMaxDistance`) to 41 yards, or the most your client allows. `/cql farplates` turns this off and puts your old distance back.

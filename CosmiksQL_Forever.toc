@@ -26,6 +26,7 @@ Options.lua
 Markers.lua
 Camera.lua
 MapQuests.lua
+MinimapQuests.lua
 ProgressLog.lua
 TrackerHighlight.lua
 Search.lua

@@ -301,3 +301,10 @@ C_Map.GetMapInfo = function(map)
     if map == 1415 then return { name = "Eastern Kingdoms", mapType = 2 } end
     local i = baseInfo(map); i.mapType = 3; return i
 end
+
+-- Minimap (MinimapQuests.lua)
+MINIMAP_ZOOM = 0
+Minimap = CreateFrame("Frame")
+Minimap.GetZoom = function() return MINIMAP_ZOOM end
+Minimap.GetWidth = function() return 140 end
+function IsIndoors() return false end

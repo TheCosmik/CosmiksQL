@@ -301,7 +301,7 @@ check(ns.db.auto.accept == false and ns.db.auto.turnin == false and not opt.ques
 SlashCmdList.COSMIKSQL("auto")
 check(ns.db.auto.accept and opt.quests.on, "/cql auto turns it back on and updates the options window")
 for _, key in ipairs({ "autoskip", "focus", "autowatch", "track", "highlight", "item", "trainer", "xp", "skulls", "farplates",
-    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget" }) do
+    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget", "minimap" }) do
     local r = opt[key]
     local before = r and r.on
     if r then click(r) end
@@ -919,6 +919,44 @@ MAP_SHOWN = false; MQ:Refresh()
 for id = 999001, 999006 do ns.QuestStartData[id] = nil; COMPLETED[id] = nil end
 COMPLETED[783] = nil; MQ.byMap = nil
 LEVEL, LOG, RACE = savedLevel, savedLog, savedRace; ns:Refresh()
+
+------------------------------------------------------------------ minimap markers
+local MMq = ns.MinimapQuests
+local savedL, savedLg, savedR = LEVEL, LOG, RACE
+LEVEL, ns.pendingLevel, LOG, RACE = 1, nil, {}, "Human"
+PLAYER_MAP, PLAYER, FACING = 1429, { x = 0.48, y = 0.43 }, 0
+for _, q in ipairs({ 783, 7, 5261 }) do COMPLETED[q] = nil; ns.char.turnedIn[q] = nil end
+MQ.byMap = nil; ns:Refresh()
+local function MPin(kind, test)
+    for _, p in ipairs(MMq.pins) do
+        if p.shown and p.item and p.item.kind == kind and (not test or test(p.item)) then return p end
+    end
+end
+MMq:Collect(); MMq:Draw()
+local willem = MPin("start", function(it) return it.marker.giver == "Deputy Willem" end)
+-- Deputy Willem stands about 6 yards east and 3 north of you; zoomed out the minimap shows 233 yards each way.
+check(willem and willem.dx > 0 and willem.dy > 0 and math.abs(willem.dx - 6 * 70 / 233.33) < 0.1,
+    "minimap: a nearby quest giver shows at the right spot around you")
+ns.QuestStartData[999020] = { 1, 1, 0, 0, "Far Away", "Faraway Fred", 0, 0, 0, { 1429, 90, 90 } }
+MQ.byMap = nil; MMq:Collect(); MMq:Draw()
+check(not MPin("start", function(it) return it.marker.giver == "Faraway Fred" end), "minimap: givers out of range aren't shown")
+ns:GoTo("Hogger", "", 1429, 26, 91)
+MMq:Collect(); MMq:Draw()
+local tgt = MPin("target")
+check(tgt and math.abs(math.sqrt(tgt.dx ^ 2 + tgt.dy ^ 2) - 64) < 0.01 and tgt.dx < 0 and tgt.dy < 0,
+    "minimap: a far-away arrow target sits on the edge, pointing the way (south-west to Hogger)")
+CVARS.rotateMinimap, FACING = "1", math.pi / 2 -- facing west, minimap turning with you
+MMq:Draw()
+tgt = MPin("target")
+check(tgt and tgt.dx < 0 and tgt.dy > 0, "minimap: with Rotate Minimap on, it turns with you (Hogger ahead and to the left)")
+CVARS.rotateMinimap, FACING = nil, 0
+SlashCmdList.COSMIKSQL("minimap")
+local anyMM = false
+for _, p in ipairs(MMq.pins) do if p.shown then anyMM = true end end
+check(not ns.db.minimapQuests and not anyMM, "/cql minimap hides them")
+SlashCmdList.COSMIKSQL("minimap")
+ns:ClearGoTo(); ns.QuestStartData[999020] = nil; MQ.byMap = nil
+LEVEL, LOG, RACE = savedL, savedLg, savedR; ns:Refresh()
 
 ------------------------------------------------------------------ travel across mountain walls
 local Tr = ns.Travel

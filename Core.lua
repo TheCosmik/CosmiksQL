@@ -34,6 +34,7 @@ local DEFAULTS = {
     cameraSnap = false, -- after looking around with left-click, snap the camera straight back (Camera.lua)
     mapQuests = true, -- "!" givers, "?" turn-ins and objective dots on the world map (MapQuests.lua)
     mapTarget = true, -- the arrow's target (and next travel stop) on the world map (MapQuests.lua)
+    minimapQuests = true, -- the same markers on the minimap (MinimapQuests.lua)
     highlight = true, -- color the current route quest green in the quest tracker
     autoTrack = true, -- add the current route quest to the quest tracker (once per step)
     questMobs = true, -- skull over the nameplates of mobs you still need for a quest (QuestMobs.lua)
@@ -211,7 +212,7 @@ ev:SetScript("OnEvent", function(_, event, ...)
         for _, m in ipairs({ { "Auto", "auto quests" }, { "FastLoot", "fast loot" }, { "Highlight", "tracker highlight" },
             { "Travel", "travel" }, { "QuestMobs", "quest mobs" }, { "Repair", "auto repair" }, { "Focus", "focus quests" },
             { "Meter", "damage meter" }, { "Corpse", "corpse arrow" }, { "XP", "XP tracker" },
-            { "QuestItem", "quest item button" }, { "Trainer", "trainer reminder" }, { "Markers", "private markers" }, { "Camera", "camera snap-back" }, { "MapQuests", "map quest markers" },
+            { "QuestItem", "quest item button" }, { "Trainer", "trainer reminder" }, { "Markers", "private markers" }, { "Camera", "camera snap-back" }, { "MapQuests", "map quest markers" }, { "MinimapQuests", "minimap markers" },
             { "Options", "options window" } }) do
             local ok, err = pcall(ns[m[1]].Enable, ns[m[1]])
             if not ok then ns:ReportError(m[2], err) end
@@ -272,6 +273,7 @@ local HELP = {
     "/cql xp - toggle the XP tracker on the guide (/cql xp reset starts a new session)",
     "/cql mapquests - toggle the quest markers on the world map (! to pick up, ? to turn in, dots for objectives)",
     "/cql maptarget - toggle showing where the arrow points on the world map",
+    "/cql minimap - toggle the quest markers and arrow target on the minimap",
     "/cql camera - toggle snapping the camera straight back after you look around with left-click",
     "/cql mark - show or hide the private marker bar; /cql mark star (or 1-8) marks your target, /cql mark clear removes all",
     "/cql item - toggle the quest item button (Shift-drag to move it; bind a key in Key Bindings)",
@@ -319,6 +321,9 @@ SlashCmdList.COSMIKSQL = function(input)
         ns.XP:Toggle()
     elseif cmd == "mapquests" or cmd == "map" or cmd == "pins" then
         ns.MapQuests:Toggle()
+        ns.Guide:UpdateToggles()
+    elseif cmd == "minimap" or cmd == "minimapquests" then
+        ns.MinimapQuests:Toggle()
         ns.Guide:UpdateToggles()
     elseif cmd == "maptarget" then
         ns.MapQuests:ToggleTarget()
