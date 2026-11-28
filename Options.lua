@@ -34,6 +34,8 @@ local function Items()
             function() return db.arrow.shown end, function() ns.Arrow:Toggle() end },
         { "xp", "XP tracker", "XP per hour, the time and quests to your next level, and rested XP, on the guide.",
             function() return db.xpTracker end, function() ns.XP:Toggle() end },
+        { "mapquests", "Quest markers on the map", "A yellow ! on the world map at every quest giver you can pick up from, even in places you haven't explored. Done quests disappear; grey means you're a level or two short.",
+            function() return db.mapQuests end, function() ns.MapQuests:Toggle() end },
         { "skulls", "Quest mob skulls", "A skull over mobs you still need to kill for a quest. Needs enemy nameplates (V).",
             function() return db.questMobs end, function() ns.QuestMobs:Toggle() end },
         { "farplates", "Longer nameplate range", "Show nameplates (and skulls) from further away.",

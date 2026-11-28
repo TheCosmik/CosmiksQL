@@ -276,3 +276,17 @@ function SetView(i) VIEWS.set[#VIEWS.set + 1] = i end
 RIGHT_DOWN = false
 function IsMouseButtonDown(b) return b == "RightButton" and RIGHT_DOWN end
 CVARS.cameraViewBlendStyle = "1"
+
+-- World map (MapQuests.lua)
+MAP_SHOWN, MAP_ID = false, 1429
+WORLDMAP_CANVAS = CreateFrame("Frame")
+WORLDMAP_CANVAS.GetWidth = function() return 1000 end
+WORLDMAP_CANVAS.GetHeight = function() return 660 end
+WorldMapFrame = CreateFrame("Frame")
+WorldMapFrame.GetCanvas = function() return WORLDMAP_CANVAS end
+WorldMapFrame.GetMapID = function() return MAP_ID end
+WorldMapFrame.GetCanvasScale = function() return 1 end
+WorldMapFrame.IsShown = function() return MAP_SHOWN end
+WorldMapFrame.OnMapChanged = function() end
+HOOKS = {}
+function hooksecurefunc(t, name, fn) HOOKS[#HOOKS + 1] = { t, name, fn } end

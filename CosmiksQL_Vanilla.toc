@@ -25,6 +25,7 @@ Trainer.lua
 Options.lua
 Markers.lua
 Camera.lua
+MapQuests.lua
 ProgressLog.lua
 TrackerHighlight.lua
 Search.lua
@@ -34,6 +35,7 @@ Routes\Classic\NpcData.lua
 Routes\Classic\QuestMobs.lua
 Routes\Classic\QuestLocs.lua
 Routes\Classic\QuestItems.lua
+Routes\Classic\QuestStarts.lua
 Routes\Classic\Human.lua
 Routes\Classic\DwarfGnome.lua
 Routes\Classic\NightElf.lua

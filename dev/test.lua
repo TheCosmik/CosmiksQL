@@ -301,7 +301,7 @@ check(ns.db.auto.accept == false and ns.db.auto.turnin == false and not opt.ques
 SlashCmdList.COSMIKSQL("auto")
 check(ns.db.auto.accept and opt.quests.on, "/cql auto turns it back on and updates the options window")
 for _, key in ipairs({ "autoskip", "focus", "autowatch", "track", "highlight", "item", "trainer", "xp", "skulls", "farplates",
-    "lock", "repair", "sell", "marks", "camera" }) do
+    "lock", "repair", "sell", "marks", "camera", "mapquests" }) do
     local r = opt[key]
     local before = r and r.on
     if r then click(r) end
@@ -826,6 +826,63 @@ ns.manual = nil; S:Pick(rr[1].e)
 check(ns.manual and ns.manual.npc == "Redridge Mountains", "picking a zone points the arrow there")
 ns:ClearGoTo()
 check(S:Find("hogger", 5)[1].e[1] == "Hogger", "NPC names still come first when no place matches")
+
+------------------------------------------------------------------ world map quest markers
+local MQ = ns.MapQuests
+local savedLevel, savedLog, savedRace = LEVEL, LOG, RACE
+RACE = "Human"
+LEVEL, ns.pendingLevel, LOG = 1, nil, {}
+ns:Refresh()
+for _, q in ipairs({ 783, 7, 5261 }) do COMPLETED[q] = nil; ns.char.turnedIn[q] = nil end
+local function Has(map, qid)
+    for _, m in ipairs(MQ:Markers(map)) do for _, q in ipairs(m.quests) do if q[1] == qid then return m, q[2] end end end
+end
+check(ns.QuestStartData[783] and Has(1429, 783), "map markers: A Threat Within shows at Deputy Willem in Northshire")
+check(not Has(1429, 7), "...but not Kobold Camp Cleanup until A Threat Within is done")
+COMPLETED[783] = true
+check(not Has(1429, 783) and Has(1429, 7) and Has(1429, 5261), "turn it in: its marker goes, and the quests it unlocks appear")
+LOG = { { id = 7, title = "Kobold Camp Cleanup", complete = false } }; ns:Refresh()
+check(not Has(1429, 7), "a quest in your log isn't shown")
+LOG = {}; ns:Refresh()
+-- Race, class and level rules (made-up quests).
+ns.QuestStartData[999001] = { 5, 1, 4, 0, "Dwarven Business", "Ironbeard", 0, 0, 0, { 1429, 10, 10 } }   -- Dwarves only
+ns.QuestStartData[999002] = { 5, 1, 0, 4, "Hunter Business", "Huntsman", 0, 0, 0, { 1429, 20, 20 } }    -- Hunters only
+ns.QuestStartData[999003] = { 4, 3, 0, 0, "Bit Later", "Farmer", 0, 0, 0, { 1429, 30, 30 } }            -- needs level 3
+ns.QuestStartData[999004] = { 12, 10, 0, 0, "Much Later", "Elder", 0, 0, 0, { 1429, 40, 40 } }          -- needs level 10
+ns.QuestStartData[999005] = { 6, 1, 0, 0, "Choice A", "Chooser", 0, 0, { 999006 }, { 1429, 50, 50 } }
+ns.QuestStartData[999006] = { 6, 1, 0, 0, "Choice B", "Chooser", 0, 0, { 999005 }, { 1429, 50, 50 } }
+MQ.byMap = nil
+check(not Has(1429, 999001), "a quest for another race isn't shown")
+check(not Has(1429, 999002), "a quest for another class isn't shown")
+local _, soon = Has(1429, 999003)
+check(soon == "soon", "a quest a level or two away shows greyed out")
+check(not Has(1429, 999004), "a quest far above your level isn't shown")
+COMPLETED[999005] = true
+check(not Has(1429, 999006), "doing one of two either-or quests hides the other")
+LEVEL = 20
+check(not Has(1429, 999003), "quests far below your level are left off")
+LEVEL = 1
+-- Drawing.
+MAP_SHOWN, MAP_ID = true, 1429
+MQ:Refresh()
+local pinsShown = 0
+for _, p in ipairs(MQ.pins) do if p.shown and p.marker then pinsShown = pinsShown + 1 end end
+check(pinsShown > 0 and pinsShown == MQ.shownCount, "opening the map draws the markers (" .. pinsShown .. " in Elwynn)")
+local onePin
+for _, p in ipairs(MQ.pins) do if p.shown and p.marker and p.marker.giver == "Farmer" then onePin = p end end
+check(onePin and not onePin.marker.open, "a not-yet quest's marker is drawn greyed")
+ns.manual = nil; click(onePin)
+check(ns.manual and ns.manual.npc == "Farmer" and ns.manual.map == 1429 and ns.manual.x == 30, "clicking a marker points the arrow at its giver")
+ns:ClearGoTo()
+SlashCmdList.COSMIKSQL("mapquests")
+local anyShown = false
+for _, p in ipairs(MQ.pins) do if p.shown then anyShown = true end end
+check(not ns.db.mapQuests and not anyShown, "/cql mapquests hides them all")
+SlashCmdList.COSMIKSQL("mapquests")
+MAP_SHOWN = false; MQ:Refresh()
+for id = 999001, 999006 do ns.QuestStartData[id] = nil; COMPLETED[id] = nil end
+COMPLETED[783] = nil; MQ.byMap = nil
+LEVEL, LOG, RACE = savedLevel, savedLog, savedRace; ns:Refresh()
 
 ------------------------------------------------------------------ travel across mountain walls
 local Tr = ns.Travel
