@@ -1,0 +1,39 @@
+## Interface: 16001
+## Title: |cff3fe066Cosmiks|r|cffffffffQL|r
+## Notes: Leveling guide and quality-of-life toolkit: an optimal route with an arrow, auto quests, vendor helpers, XP tracker, damage meter, private markers and more.
+## Author: Cosmik
+## Version: 0.2.0
+## SavedVariables: CosmiksQLDB
+## SavedVariablesPerCharacter: CosmiksQLCharDB
+
+Core.lua
+UI.lua
+Quests.lua
+Engine.lua
+Travel.lua
+Arrow.lua
+Guide.lua
+Automation.lua
+FastLoot.lua
+Repair.lua
+Focus.lua
+DamageMeter.lua
+Corpse.lua
+XP.lua
+QuestItem.lua
+Trainer.lua
+Options.lua
+Markers.lua
+Camera.lua
+ProgressLog.lua
+TrackerHighlight.lua
+Search.lua
+QuestMobs.lua
+Routes\Forever\TravelData.lua
+Routes\Forever\NpcData.lua
+Routes\Forever\QuestMobs.lua
+Routes\Forever\QuestLocs.lua
+Routes\Forever\QuestItems.lua
+Routes\Forever\Human.lua
+Routes\Forever\DwarfGnome.lua
+Routes\Forever\NightElf.lua

@@ -1,0 +1,8 @@
+# Downloaded quest data (rebuild with dev/tools), tool libraries, build output
+dev/.cache/
+dev/node_modules/
+dev/reports/
+dist/
+*.bak
+.DS_Store
+Thumbs.db
