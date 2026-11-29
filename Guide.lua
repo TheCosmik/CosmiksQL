@@ -106,8 +106,12 @@ function G:Update()
     local f, E = self.frame, ns.Engine
     if not f then return end
     local total = #E.steps
-    f.title:SetFormattedText("%s  |cffaaaaaaLv %d  -  Step %d/%d|r", ns.UI.TITLE,
-        ns:Level(), math.min(E.index, total), total)
+    local routeOn = E:RouteOn()
+    if routeOn then
+        f.title:SetFormattedText("%s  |cffaaaaaaLv %d  -  Step %d/%d|r", ns.UI.TITLE, ns:Level(), math.min(E.index, total), total)
+    else
+        f.title:SetFormattedText("%s  |cffaaaaaaLv %d  -  Route off|r", ns.UI.TITLE, ns:Level())
+    end
 
     local xp = ns.XP:Line()
     f.xp:SetText(xp or "")
@@ -143,7 +147,8 @@ function G:Update()
         f.next:SetText(s and ("Route: " .. StepLine(s)) or "")
     elseif focus then
         local label, text = E:Describe(focus)
-        f.current:SetText("|cff4fc3ffFocus|r " .. label .. " " .. text)
+        local tracked = not routeOn and not ns.Focus:Active()
+        f.current:SetText((tracked and "|cff3fe066Tracked|r " or "|cff4fc3ffFocus|r ") .. label .. " " .. text)
         local lines = {}
         local _, trip = ns.Travel:Hop(focus)
         for i, leg in ipairs(trip or {}) do
@@ -154,9 +159,28 @@ function G:Update()
         end
         if focus.note then lines[#lines + 1] = "|cffd0c0ffNearest: " .. focus.note .. "|r" end
         lines[#lines + 1] = string.format("|cff888888%s %.1f, %.1f|r", E:ZoneName(focus), focus.x, focus.y)
-        lines[#lines + 1] = "|cffd0c0ffYour route picks up again when this quest is turned in or untracked, or press Route.|r"
+        if tracked then
+            lines[#lines + 1] = "|cffd0c0ffFollowing the quests you track, nearest first. Track or untrack quests to change where it goes.|r"
+        else
+            lines[#lines + 1] = "|cffd0c0ffYour route picks up again when this quest is turned in or untracked, or press Route.|r"
+        end
         f.detail:SetText(table.concat(lines, "\n"))
-        f.next:SetText(s and ("Route: " .. StepLine(s)) or "")
+        if tracked then
+            local others = {}
+            for qid in pairs(ns.Focus:Candidates()) do
+                local q = ns.Quests.log[qid]
+                if q and qid ~= focus.qid and #others < 3 then
+                    others[#others + 1] = "Also tracked: " .. q.title .. (q.complete and " |cff40ff40(ready)|r" or "")
+                end
+            end
+            f.next:SetText(table.concat(others, "\n"))
+        else
+            f.next:SetText(s and ("Route: " .. StepLine(s)) or "")
+        end
+    elseif not routeOn then
+        f.current:SetText("|cff3fe066Route off|r - following the quests you track")
+        f.detail:SetText("|cffd0c0ffTrack a quest (in your quest log, or click it in the tracker) and the arrow takes you to it: nearest objective first, then the turn-in. Turn the route back on in Options > Questing.|r")
+        f.next:SetText("")
     elseif total == 0 then
         f.current:SetText("No route for this character yet.")
         f.detail:SetText("Routes so far: Alliance 1-60 for Human, Dwarf, Gnome and Night Elf.")

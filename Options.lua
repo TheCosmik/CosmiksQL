@@ -11,6 +11,8 @@ local function Items()
     local db = ns.db
     local left = {
         "Questing",
+        { "route", "Use the CosmiksQL route", "On: the arrow follows the optimal leveling route and suggests new quests. Off: no route or quest suggestions; the arrow follows the quests you track yourself (nearest objective first, then the turn-in).",
+            function() return db.route ~= false end, function() ns:ToggleRoute() end },
         { "quests", "Auto accept and turn in", "Accept and turn in route quests by themselves. Hold Shift at an NPC to skip it once.",
             function() return db.auto.accept end, function() ns:ToggleAutoQuests() end },
         { "autoskip", "Skip outleveled quests", "Drop quests from the route once you're too high a level for them to be worth the XP.",

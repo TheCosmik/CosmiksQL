@@ -164,11 +164,15 @@ function E:PickNearest()
     return changed
 end
 
-function E:Current() return self.steps[self.index] end
+-- No current step while the route is switched off (Options > Questing): the arrow then follows
+-- the quests you track yourself (Focus.lua).
+function E:RouteOn() return ns.db.route ~= false end
+function E:Current() if not self:RouteOn() then return nil end return self.steps[self.index] end
 
 -- The next unfinished steps after the current one (including any the nearest-pick jumped over).
 function E:Upcoming(count)
     local list = {}
+    if not self:RouteOn() then return list end
     for i = (self.first or self.index), #self.steps do
         if #list >= count then break end
         if i ~= self.index and not self:IsDone(self.steps[i], i) then list[#list + 1] = self.steps[i] end
@@ -246,6 +250,10 @@ end
 
 -- Sync report: where you are on the route, and how your quest log compares to it.
 function E:Report(brief)
+    if not self:RouteOn() then
+        ns.Print("The route is off: the arrow follows the quests you track yourself. Turn it back on in Options > Questing.")
+        return
+    end
     if #self.steps == 0 then
         local _, race = UnitRace("player")
         ns.Print("No route yet for %s (%s). Routes so far: Alliance 1-20 for Human, Dwarf, Gnome and Night Elf.",

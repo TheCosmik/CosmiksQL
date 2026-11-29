@@ -123,7 +123,7 @@ function F:Tick()
                     end
                 elseif not self.inLog[qid] then
                     -- new in the log (just loaded); not a track you made
-                elseif ns.db.focus and not ns.char.focus[qid] then
+                elseif ns.db.focus and ns.Engine:RouteOn() and not ns.char.focus[qid] then -- route off: every tracked quest counts already
                     ns.char.focus[qid] = true
                     changed = true
                     local q = ns.Quests.log[qid]
@@ -398,11 +398,22 @@ end
 -- Picks the nearest place over all focus quests (the current pick gets a 25% bonus so the arrow
 -- doesn't flip between two similar distances). Places on another continent come last.
 -- Returns true when the pick changed.
+-- Quests the arrow can head for: the ones you focused, or, with the route off and nothing
+-- focused, every quest you track.
+function F:Candidates()
+    if next(ns.char.focus) ~= nil or ns.Engine:RouteOn() then return ns.char.focus end
+    local list = {}
+    for qid in pairs(ns.Quests.log) do
+        if F.IsWatched(qid) then list[qid] = true end
+    end
+    return list
+end
+
 function F:Update()
     local prev = self.target
     local best, bestD
-    if ns.db.focus then
-        for qid in pairs(ns.char.focus) do
+    if ns.db.focus or not ns.Engine:RouteOn() then
+        for qid in pairs(self:Candidates()) do
             local q = ns.Quests.log[qid]
             if q then
                 for _, s in ipairs(self:Places(qid, q)) do

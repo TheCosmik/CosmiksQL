@@ -46,6 +46,7 @@ Elite, group, dungeon, profession and raid-attunement quests are left out. The r
 
 - **Arrow**: drag it anywhere. Right-click opens the guide. Green means you're facing the right way, red means it's behind you, and "Here" means you've arrived.
 - **Nearest objective first**: when several kill/collect objectives are open at once, the arrow points at the closest unfinished one. It re-checks every 2 seconds as you move.
+- **Route on/off** (Options > Questing > "Use the CosmiksQL route", or `/cql routing`): with the route off, CosmiksQL suggests no route steps or new quests and the arrow follows **the quests you track yourself**, nearest unfinished objective first, then the turn-in. The guide shows the tracked quest and your other tracked ones. Route-only helpers (auto accept/turn-in of route quests, the route quest highlight) go quiet; everything else works as usual.
 - **Look:** every CosmiksQL window uses the Cosmik style: near-black panels with a neon green (#3fe066) edge and flat buttons that light up green on hover.
 - **Guide window**: shows the current step, live objective counts, and the next 3 steps. Its one row of buttons is **Skip**, **Back** (undo a skip), **Find**, **Sync** and **Options**.
 - **Options window** (**Options** on the guide, or `/cql options`): every on/off setting in one place, in three groups (Questing, Display, Vendors & loot), each a check box with a tooltip. Esc closes it.

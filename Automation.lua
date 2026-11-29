@@ -9,7 +9,7 @@ local function Allowed(kind)
 end
 
 local function OnRoute(questID)
-    return questID and ns.Engine.questIds[questID] and not ns.char.skippedQuests[questID]
+    return questID and ns.Engine:RouteOn() and ns.Engine.questIds[questID] and not ns.char.skippedQuests[questID]
         and not ns.Engine:Outleveled(questID)
 end
 

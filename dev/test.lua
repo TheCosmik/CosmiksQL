@@ -301,7 +301,7 @@ check(ns.db.auto.accept == false and ns.db.auto.turnin == false and not opt.ques
 SlashCmdList.COSMIKSQL("auto")
 check(ns.db.auto.accept and opt.quests.on, "/cql auto turns it back on and updates the options window")
 for _, key in ipairs({ "autoskip", "focus", "autowatch", "track", "highlight", "item", "trainer", "xp", "skulls", "farplates",
-    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget", "minimap", "skin", "cooldowns", "cdbar", "reveal", "flight" }) do
+    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget", "minimap", "skin", "cooldowns", "cdbar", "reveal", "flight", "route" }) do
     local r = opt[key]
     local before = r and r.on
     if r then click(r) end
@@ -1287,6 +1287,35 @@ ph:SetStatusBarTexture("UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health")
 check(ph.barTexture == "Interface\\Buttons\\WHITE8X8", "...and it stays flat when the game puts its bar art back")
 check(PartyFrame.MemberFrame1.healthbar.barTexture == "Interface\\Buttons\\WHITE8X8", "party frames get the same look")
 ns.db.skin = false; PlayerFrame, PartyFrame = nil, nil
+
+------------------------------------------------------------------ route off: follow the quests you track
+local savedLog2, savedWatched, savedRace2 = LOG, WATCHED, RACE
+RACE = "Human"; ns.Engine:Build()
+PLAYER_MAP, PLAYER = 1429, { x = 0.48, y = 0.43 }
+ns.QuestLocData[999030] = { "Farmer Ray", 1429, 30, 30, "Wolf Pelt", 1429, 60, 60 }
+ns.QuestLocData[999031] = { "Ann", 1429, 80, 80, "Bear Claw", 1429, 20, 20 }
+LOG = { { id = 999030, title = "Pelts", objs = { { "Wolf Pelt: 0/5", false } } },
+        { id = 999031, title = "Claws", objs = { { "Bear Claw: 0/5", false } } } }
+WATCHED = { [2] = true, [3] = true }
+wipe(ns.char.focus); ns.manual = nil
+SlashCmdList.COSMIKSQL("routing")
+ns:Refresh(); ns.Focus:Update(); ns.Guide:Update()
+check(ns.db.route == false and ns.Engine:Current() == nil, "route off: no route step is suggested")
+local rt = ns:ArrowTarget()
+check(rt and rt.qid == 999030 and rt.x == 60, "route off: the arrow goes to the nearest objective of the quests you track")
+check(ns.Guide.frame.title.text:find("Route off") and ns.Guide.frame.current.text:find("Tracked") and ns.Guide.frame.next.text:find("Claws"),
+    "route off: the guide shows the tracked quest, and your other tracked quests")
+WATCHED[2] = nil; ns:Refresh(); ns.Focus:Update()
+check(ns:ArrowTarget() and ns:ArrowTarget().qid == 999031, "untrack it and the arrow moves to your next tracked quest")
+WATCHED = {}; ns:Refresh(); ns.Focus:Update(); ns.Guide:Update()
+check(ns:ArrowTarget() == nil and ns.Guide.frame.current.text:find("Route off"), "nothing tracked: the guide says to track a quest")
+PRINTED = {}; ns.Engine:Report(false)
+check(PRINTED[1]:find("route is off"), "the sync report says the route is off")
+SlashCmdList.COSMIKSQL("routing")
+ns:Refresh()
+check(ns.db.route and ns.Engine:Current() ~= nil, "route back on: the route picks up again")
+ns.QuestLocData[999030], ns.QuestLocData[999031] = nil, nil
+LOG, WATCHED, RACE = savedLog2, savedWatched, savedRace2; ns.Engine:Build(); ns:Refresh()
 
 ------------------------------------------------------------------ camera snap-back
 local cam = ns.Camera

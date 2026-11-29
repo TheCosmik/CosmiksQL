@@ -44,6 +44,7 @@ local DEFAULTS = {
     autoTrack = true, -- add the current route quest to the quest tracker (once per step)
     questMobs = true, -- skull over the nameplates of mobs you still need for a quest (QuestMobs.lua)
     farPlates = true, -- raise the game's nameplate distance so skulls show from further away
+    route = true, -- follow the CosmiksQL route; off = the arrow follows the quests you track (Engine.lua, Focus.lua)
     focus = true, -- a quest you track yourself becomes the arrow's target (Focus.lua)
     blockAutoTrack = true, -- stop the game tracking every quest you accept (Focus.lua)
     arriveYards = 12,
@@ -125,6 +126,17 @@ end
 
 local function OnOff(on) return on and "|cff00ff00on|r" or "|cffff4040off|r" end
 ns.OnOff = OnOff
+
+function ns:ToggleRoute()
+    self.db.route = not self:RouteOnSetting()
+    if self.db.route then
+        self.Print("CosmiksQL route %s: the arrow follows the optimal route again.", OnOff(true))
+    else
+        self.Print("CosmiksQL route %s: no route steps or new quests are suggested; the arrow follows the quests you track yourself.", OnOff(false))
+    end
+    self:Refresh()
+end
+function ns:RouteOnSetting() return self.db.route ~= false end
 
 function ns:ToggleAutoSkip()
     self.db.autoSkip = not self.db.autoSkip
@@ -302,6 +314,7 @@ local HELP = {
     "/cql lock - lock or unlock the arrow, guide, item button and damage meter",
     "/cql scale <0.5-2> - arrow size",
     "/cql auto - toggle auto accept / turn-in (hold Shift to bypass once)",
+    "/cql routing - turn the CosmiksQL route on or off (off: the arrow follows the quests you track yourself)",
     "/cql autoskip - toggle skipping quests you've outleveled",
     "/cql fastloot - toggle instant auto loot (no loot window; needs the game's Auto Loot on)",
     "/cql repair - toggle repairing all gear automatically at vendors that repair (hold Shift to skip once)",
@@ -418,6 +431,9 @@ SlashCmdList.COSMIKSQL = function(input)
         end
     elseif cmd == "auto" then
         ns:ToggleAutoQuests()
+    elseif cmd == "routing" or cmd == "optimal" then
+        ns:ToggleRoute()
+        ns.Guide:UpdateToggles()
     elseif cmd == "autoskip" then
         ns:ToggleAutoSkip()
     elseif cmd == "repair" or cmd == "autorepair" then
