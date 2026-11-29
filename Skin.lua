@@ -1,6 +1,7 @@
 -- UI skin (off by default; Options > Display, or /cql skin): the game's own layout, in the
 -- CosmiksQL look. Round 1: action bars (flat square buttons with a thin dark edge that lights up
--- green on hover, the bar art and end caps hidden, a dark strip behind each bar) and tooltips
+-- green on hover, the bar art and end caps hidden, a dark strip behind each bar), bag slots and
+-- the menu buttons, a dark panel behind the quest tracker with green headers, and tooltips
 -- (near-black with a green edge).
 --
 -- Only how things look changes; nothing is moved. The skin is applied outside combat (action
@@ -193,6 +194,112 @@ function K:SkinTooltips()
     end
 end
 
+------------------------------------------------------------------ bags and the menu buttons
+local BAGS = { "MainMenuBarBackpackButton", "CharacterBag0Slot", "CharacterBag1Slot", "CharacterBag2Slot",
+    "CharacterBag3Slot", "CharacterReagentBag0Slot", "KeyRingButton" }
+local MICRO = { "CharacterMicroButton", "SpellbookMicroButton", "ProfessionMicroButton", "PlayerSpellsMicroButton",
+    "TalentMicroButton", "AchievementMicroButton", "QuestLogMicroButton", "SocialsMicroButton", "GuildMicroButton",
+    "LFGMicroButton", "LFDMicroButton", "PVPMicroButton", "CollectionsMicroButton", "EJMicroButton",
+    "WorldMapMicroButton", "MainMenuMicroButton", "HelpMicroButton", "StoreMicroButton", "HousingMicroButton" }
+-- Art behind the bags and menu buttons (texture regions only; the buttons are children).
+local BAG_ART = { "MicroButtonAndBagsBar", "MicroMenuContainer", "BagsBar", "MainMenuBarPerformanceBarFrame" }
+
+-- Bag slots: the same flat square as the action buttons.
+function K:SkinBags()
+    local n = 0
+    for _, name in ipairs(BAGS) do
+        local b = _G[name]
+        if b then
+            if not b.icon and not b.Icon then b.icon = _G[name .. "IconTexture"] or b.IconTexture end
+            SkinButton(b, name)
+            n = n + 1
+        end
+    end
+    if n > 0 then Note("bags", n .. " slots") end
+end
+
+-- Menu buttons: their icon is their own art on newer clients, so it stays; they get the dark
+-- square and the green-hover edge behind and around it.
+function K:SkinMicro()
+    local n = 0
+    for _, name in ipairs(MICRO) do
+        local b = _G[name]
+        if b and not K.buttons[b] then
+            K.buttons[b] = true
+            b.cqlBg = b:CreateTexture(nil, "BACKGROUND", nil, -8)
+            b.cqlBg:SetPoint("TOPLEFT", 1, -1)
+            b.cqlBg:SetPoint("BOTTOMRIGHT", -1, 1)
+            b.cqlBg:SetColorTexture(ns.UI.BG[1], ns.UI.BG[2], ns.UI.BG[3], 0.85)
+            b.cqlEdge = Edge(b, 0.9)
+            b:HookScript("OnEnter", function(self)
+                if self.cqlEdge.SetBackdropBorderColor then self.cqlEdge:SetBackdropBorderColor(G()[1], G()[2], G()[3], 1) end
+            end)
+            b:HookScript("OnLeave", function(self)
+                if self.cqlEdge.SetBackdropBorderColor then self.cqlEdge:SetBackdropBorderColor(0, 0, 0, 0.9) end
+            end)
+            n = n + 1
+        elseif b then
+            n = n + 1
+        end
+    end
+    if n > 0 then Note("menu buttons", tostring(n)) end
+    for _, name in ipairs(BAG_ART) do
+        local f = _G[name]
+        if f and f.GetRegions then
+            for _, r in ipairs({ f:GetRegions() }) do
+                if r.GetObjectType and r:GetObjectType() == "Texture" then HideTexture(r) end
+            end
+            Note("art", name)
+        end
+    end
+end
+
+------------------------------------------------------------------ quest tracker
+-- A dark green-edged panel behind the tracker and green headers. The tracker's own blocks are
+-- left alone: rebuilding them is a known way to break quest item buttons in combat.
+local TRACKERS = { "ObjectiveTrackerFrame", "QuestWatchFrame", "WatchFrame" }
+
+local function GreenText(fs) if fs and fs.SetTextColor then pcall(fs.SetTextColor, fs, G()[1], G()[2], G()[3]) end end
+
+function K:SkinTracker()
+    for _, name in ipairs(TRACKERS) do
+        local t = _G[name]
+        if t and t.GetRegions and not self.trackerPanel then
+            local p = CreateFrame("Frame", nil, UIParent, TEMPLATE)
+            p:SetFrameStrata("BACKGROUND")
+            p:SetPoint("TOPLEFT", t, "TOPLEFT", -8, 6)
+            p:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 6, -6)
+            ns.UI.Skin(p, 0.55)
+            if p.SetBackdropBorderColor then p:SetBackdropBorderColor(G()[1], G()[2], G()[3], 0.4) end
+            -- Follow the tracker: hidden when it's hidden or empty.
+            p:SetScript("OnUpdate", function(self)
+                local shown = t:IsVisible() and (t:GetHeight() or 0) > 20
+                if shown ~= self.wasShown then self.wasShown = shown; self:SetAlpha(shown and 1 or 0) end
+            end)
+            self.trackerPanel = p
+            Note("tracker", name)
+        end
+        if t then
+            -- Headers ("All Objectives", "Quests"): green text, Blizzard's header art hidden.
+            for _, h in ipairs({ t.Header, t.HeaderMenu, t.QuestHeader, t.HeaderText }) do
+                if type(h) == "table" then
+                    GreenText(h.Text)
+                    if h.GetObjectType and h:GetObjectType() == "FontString" then GreenText(h) end
+                    HideTexture(h.Background)
+                end
+            end
+            for _, m in ipairs(t.modules or t.MODULES or {}) do
+                if type(m) == "table" and type(m.Header) == "table" then GreenText(m.Header.Text); HideTexture(m.Header.Background) end
+            end
+        end
+    end
+    for _, name in ipairs({ "QuestObjectiveTracker", "ScenarioObjectiveTracker", "AchievementObjectiveTracker",
+        "CampaignQuestObjectiveTracker", "BonusObjectiveTracker", "WorldQuestObjectiveTracker" }) do
+        local m = _G[name]
+        if type(m) == "table" and type(m.Header) == "table" then GreenText(m.Header.Text); HideTexture(m.Header.Background) end
+    end
+end
+
 ------------------------------------------------------------------ apply / toggle
 function K:Apply()
     if not ns.db.skin then return end
@@ -203,6 +310,9 @@ function K:Apply()
         self:SkinBars()
         self:HideArt()
         self:SkinTooltips()
+        self:SkinBags()
+        self:SkinMicro()
+        self:SkinTracker()
     end)
     if not ok then ns:ReportError("UI skin", err) end
     self.applied = true
@@ -212,7 +322,7 @@ function K:Toggle()
     ns.db.skin = not ns.db.skin
     if ns.db.skin then
         self:Apply()
-        ns.Print("UI skin on: action bars and tooltips now use the CosmiksQL look.")
+        ns.Print("UI skin on: action bars, bags, menu buttons, the quest tracker and tooltips now use the CosmiksQL look.")
     else
         ns.Print("UI skin off. Type /reload to bring back the game's default look.")
     end
