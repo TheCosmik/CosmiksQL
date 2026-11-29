@@ -125,6 +125,7 @@ end
 function R:Toggle()
     ns.db.mapReveal = not ns.db.mapReveal
     ns.Print("Revealing unexplored map areas %s.", ns.OnOff(ns.db.mapReveal))
+    if self.mapCheck then self.mapCheck:Update() end
     self:Refresh()
 end
 
@@ -152,8 +153,26 @@ function R:Debug()
     ns.Print("Saved. Type /reload so it's written to your settings file.")
 end
 
+-- A "Show unexplored" check box in the world map's top-right corner, so it can be flipped right
+-- there (the same setting as in Options).
+function R:MapToggle()
+    if self.mapCheck or not WorldMapFrame then return end
+    local parent = WorldMapFrame.ScrollContainer or WorldMapFrame
+    local holder = CreateFrame("Frame", nil, WorldMapFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    holder:SetSize(132, 22)
+    holder:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -6, -6)
+    holder:SetFrameStrata("HIGH")
+    ns.UI.Skin(holder, 0.8)
+    local row = ns.UI.Check(holder, "Show unexplored", "Show the parts of the map you haven't explored yet (a little darker). Same as Options > Display > Reveal unexplored areas.",
+        function() return ns.db.mapReveal end, function() R:Toggle(); if ns.Options and ns.Options.rows then ns.Options:Update() end end)
+    row:SetPoint("LEFT", holder, "LEFT", 6, 0)
+    row:SetWidth(120)
+    self.mapCheck = row
+end
+
 function R:Enable()
     if not WorldMapFrame then return end
+    self:MapToggle()
     local function Again() if WorldMapFrame:IsShown() then R:Refresh() end end
     WorldMapFrame:HookScript("OnShow", function() R:Refresh() end)
     for _, method in ipairs({ "OnMapChanged", "OnCanvasSizeChanged" }) do
