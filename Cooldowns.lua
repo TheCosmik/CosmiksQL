@@ -20,6 +20,8 @@ local SCAN_SLOTS = 180   -- action slots to watch (every bar, pages and stances)
 local PULSE_TIME = 0.9   -- seconds the ready pulse is on screen
 local NOTREADY_TIME = 1.4
 local function IsSecret(v) return issecretvalue ~= nil and issecretvalue(v) or false end
+-- Cooldowns are watched while the pop-ups or the row (or both) are on; each has its own switch.
+local function Watching() return ns.db.cooldowns.on or ns.db.cooldowns.bar end
 
 local function Plain(...)
     for i = 1, select("#", ...) do
@@ -123,7 +125,7 @@ end
 ------------------------------------------------------------------ watching cooldowns
 -- Remember when each real cooldown (not the global one) ends; pulse when it does.
 function CD:Scan()
-    if not ns.db.cooldowns.on then return end
+    if not Watching() then return end
     local now = GetTime()
     for slot = 1, SCAN_SLOTS do
         local key, icon, name = SlotInfo(slot)
@@ -203,7 +205,7 @@ end
 
 function CD:DrawBar()
     local db = ns.db.cooldowns
-    if not (db.on and db.bar) and not self.moving then
+    if not db.bar and not self.moving then
         if self.bar then self.bar:Hide() end
         return
     end
@@ -294,7 +296,7 @@ end
 
 -- You pressed an action: if it's on a real cooldown, say how long is left.
 function CD:OnUse(slot)
-    if not ns.db.cooldowns.on or type(slot) ~= "number" or IsSecret(slot) then return end
+    if not Watching() or type(slot) ~= "number" or IsSecret(slot) then return end
     local now = GetTime()
     if self.lastSlot == slot and now - (self.lastSlotTime or 0) < 0.15 then return end
     self.lastSlot, self.lastSlotTime = slot, now
@@ -385,7 +387,7 @@ function CD:OnCast(unit, castGUID, spellID)
     self.lastCastArgs = { unit = IsSecret(unit) and "<hidden>" or tostring(unit),
         guid = IsSecret(castGUID) and "<hidden>" or (castGUID and "readable" or "nil"),
         id = IsSecret(spellID) and "<hidden>" or tostring(spellID) }
-    if not ns.db.cooldowns.on then return end
+    if not Watching() then return end
     local hiddenUnit = IsSecret(unit)
     if not hiddenUnit and unit ~= "player" and unit ~= "pet" then return end
     local id = (type(spellID) == "number" and not IsSecret(spellID)) and spellID or FromGUID(castGUID)
@@ -402,7 +404,7 @@ end
 -- you cast it (it may hide that too) start the timer anyway, unless an error came back
 -- ("not ready", "out of range"...).
 function CD:Press(kind, id, icon, name, pet)
-    if not ns.db.cooldowns.on or kind ~= "spell" or type(id) ~= "number" then return end
+    if not Watching() or kind ~= "spell" or type(id) ~= "number" then return end
     local now = GetTime()
     local press = { id = id, icon = icon, name = name, time = now }
     if pet then self.lastPetPress = press else self.lastPress = press end

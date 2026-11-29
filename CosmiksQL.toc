@@ -29,6 +29,8 @@ MapQuests.lua
 MinimapQuests.lua
 Skin.lua
 Cooldowns.lua
+FlightETA.lua
+MapReveal.lua
 ProgressLog.lua
 TrackerHighlight.lua
 Search.lua
@@ -39,6 +41,7 @@ Routes\Forever\QuestMobs.lua
 Routes\Forever\QuestLocs.lua
 Routes\Forever\QuestItems.lua
 Routes\Forever\QuestStarts.lua
+Routes\MapReveal.lua
 Routes\Forever\Human.lua
 Routes\Forever\DwarfGnome.lua
 Routes\Forever\NightElf.lua

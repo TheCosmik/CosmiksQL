@@ -328,3 +328,20 @@ function GetSpellBaseCooldown(id) return BASECD[id] or 0, 1500 end
 PET_ACTIONS = {} -- [index] = { name, texture, spellID }
 function GetPetActionInfo(i) local a = PET_ACTIONS[i]; if a then return a[1], a[2], false, false, false, false, a[3] end end
 function CastPetAction(i) end
+
+-- Map exploration (MapReveal.lua): EXPLORED[map] = { { offsetX, offsetY }, ... }
+EXPLORED = {}
+C_MapExplorationInfo = { GetExploredMapTextures = function(map)
+    local out = {}
+    for _, e in ipairs(EXPLORED[map] or {}) do out[#out + 1] = { offsetX = e[1], offsetY = e[2], fileDataIDs = { e[3] } } end
+    return out
+end }
+C_Map.GetMapArtLayers = function() return { { layerWidth = 1002, layerHeight = 668 } } end
+-- Flights (FlightETA.lua)
+ONTAXI = false
+function UnitOnTaxi() return ONTAXI end
+function TakeTaxiNode(i) end
+-- Unit frames (Skin.lua)
+function UnitPowerType() return 0, "MANA" end
+PowerBarColor = { MANA = { r = 0, g = 0, b = 1 } }
+function UnitFrameManaBar_UpdateType() end

@@ -301,7 +301,7 @@ check(ns.db.auto.accept == false and ns.db.auto.turnin == false and not opt.ques
 SlashCmdList.COSMIKSQL("auto")
 check(ns.db.auto.accept and opt.quests.on, "/cql auto turns it back on and updates the options window")
 for _, key in ipairs({ "autoskip", "focus", "autowatch", "track", "highlight", "item", "trainer", "xp", "skulls", "farplates",
-    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget", "minimap", "skin", "cooldowns", "cdbar" }) do
+    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget", "minimap", "skin", "cooldowns", "cdbar", "reveal", "flight" }) do
     local r = opt[key]
     local before = r and r.on
     if r then click(r) end
@@ -1227,6 +1227,66 @@ check(table.concat(ns.db.cooldownDebug, "\n"):find("presses seen") and table.con
 issecretvalue = oldSec; BASECD = {}; ACTIONS, ACTION_CD = {}, {}; wipe(CDm.ends); CdTick()
 PRINTED = {}; SlashCmdList.COSMIKSQL("cooldowns debug")
 check(ns.db.cooldownDebug and #ns.db.cooldownDebug > 1, "/cql cooldowns debug saves what the game reports")
+
+------------------------------------------------------------------ reveal unexplored map areas
+local MR = ns.MapReveal
+local elwynn = ns.MapRevealData[1429]
+check(elwynn and #elwynn > 5, "map reveal data: Elwynn Forest's map pieces are there (" .. (elwynn and #elwynn or 0) .. ")")
+local totalTiles = 0
+for _, o in ipairs(elwynn) do totalTiles = totalTiles + math.ceil(o[1] / 256) * math.ceil(o[2] / 256) end
+local first = elwynn[1]
+local firstTiles = math.ceil(first[1] / 256) * math.ceil(first[2] / 256)
+EXPLORED[1429] = { { first[3], first[4], first[5] } }
+MAP_SHOWN, MAP_ID = true, 1429
+MR:Refresh()
+check(MR.shownTiles == totalTiles - firstTiles, "the world map draws every piece you haven't explored, and leaves the explored ones to the game")
+check(MR.textures[1].texture and MR.textures[1].shown, "...using the game's own map art")
+SlashCmdList.COSMIKSQL("reveal")
+check(not ns.db.mapReveal and MR.shownTiles == 0, "/cql reveal turns it off")
+SlashCmdList.COSMIKSQL("reveal")
+PLAYER_MAP = 1429; SlashCmdList.COSMIKSQL("reveal debug")
+check(ns.db.revealDebug and ns.db.revealDebug[1]:find("1 explored, 1 of those match"), "/cql reveal debug checks our data against what you've explored")
+MAP_SHOWN, EXPLORED = false, {}; MR:Refresh()
+
+------------------------------------------------------------------ flight ETA
+local FE = ns.FlightETA
+ns.db.flightTimes = {}
+TAXI = { { "Stormwind, Elwynn", "CURRENT" }, { "Lakeshire, Redridge", "REACHABLE" } }
+ns:GoTo("Ariena Stormfeather", "Flight Master", 1433, 25.5, 59.4)
+TakeTaxiNode(2)
+ONTAXI = true; FE:Tick()
+check(CosmiksQLFlight and CosmiksQLFlight.shown and CosmiksQLFlight.bar.text and CosmiksQLFlight.text.text:find("Flying to Lakeshire")
+    and CosmiksQLFlight.text.text:find("~"), "on a flight: a bar says where you're going, with a first guess at the time")
+check(CosmiksQLFlight.next.text:find("When you land"), "...and what the arrow points at when you land")
+NOW = NOW + 75; FE:Tick()
+ONTAXI = false; FE:Tick()
+check(ns.db.flightTimes["Stormwind>Lakeshire"] == 75 and not CosmiksQLFlight.shown, "landing remembers how long the flight took")
+TakeTaxiNode(2); ONTAXI = true; FE:Tick()
+NOW = NOW + 15; FE:Tick()
+check(CosmiksQLFlight.text.text:find("1:00 left") and not CosmiksQLFlight.text.text:find("~"), "next time it counts down from the real time")
+ONTAXI = false; NOW = NOW + 60; FE:Tick(); TAXI = {}; ns:ClearGoTo()
+
+------------------------------------------------------------------ unit frames (UI skin)
+local function Bar()
+    local b = CreateFrame("StatusBar")
+    b.SetStatusBarTexture = function(self, t) self.barTexture = t end
+    b.SetStatusBarColor = function(self, r, g, bb) self.barColor = { r, g, bb } end
+    return b
+end
+PlayerFrame = CreateFrame("Button")
+PlayerFrame.unit, PlayerFrame.healthbar, PlayerFrame.manabar = "player", Bar(), Bar()
+PlayerFrame.PlayerFrameContainer = CreateFrame("Frame"); PlayerFrame.PlayerFrameContainer.FrameTexture = CreateFrame("Frame")
+PartyFrame = CreateFrame("Frame"); PartyFrame.MemberFrame1 = CreateFrame("Button")
+PartyFrame.MemberFrame1.healthbar, PartyFrame.MemberFrame1.manabar = Bar(), Bar()
+ns.db.skin = true; Sk:Apply()
+local ph = PlayerFrame.healthbar
+check(ph.barTexture == "Interface\\Buttons\\WHITE8X8" and ph.barColor[2] > 0.6 and PlayerFrame.manabar.barColor[3] == 1,
+    "unit frames: flat health bar (green) and mana bar (in its power colour)")
+check(PlayerFrame.PlayerFrameContainer.FrameTexture.alpha == 0 and rawget(PlayerFrame, "cqlPanel"), "...Blizzard's frame art hidden, our dark panel behind the bars")
+ph:SetStatusBarTexture("UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health")
+check(ph.barTexture == "Interface\\Buttons\\WHITE8X8", "...and it stays flat when the game puts its bar art back")
+check(PartyFrame.MemberFrame1.healthbar.barTexture == "Interface\\Buttons\\WHITE8X8", "party frames get the same look")
+ns.db.skin = false; PlayerFrame, PartyFrame = nil, nil
 
 ------------------------------------------------------------------ camera snap-back
 local cam = ns.Camera

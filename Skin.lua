@@ -352,6 +352,116 @@ function K:SkinPlates()
 end
 
 
+------------------------------------------------------------------ unit frames
+-- Player, target, focus, pet and party frames: flat health and mana bars (health green, mana in
+-- its power colour), Blizzard's frame art hidden, a dark panel with a thin green edge behind the
+-- bars. Names, levels and portraits stay. Both the classic and the newer frame layouts are tried.
+local UNIT_FRAMES = { "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "TargetFrameToT", "FocusFrameToT",
+    "PartyMemberFrame1", "PartyMemberFrame2", "PartyMemberFrame3", "PartyMemberFrame4" }
+local HEALTH = { 0.2, 0.72, 0.32 }
+
+local function FlatBar(bar, color)
+    if type(bar) ~= "table" or not bar.SetStatusBarTexture then return end
+    pcall(bar.SetStatusBarTexture, bar, FLAT)
+    if color then pcall(bar.SetStatusBarColor, bar, color[1], color[2], color[3]) end
+    if rawget(bar, "cqlFlat") then return end
+    bar.cqlFlat = true
+    -- The game swaps the bar art back (power type changes, vehicles); keep it flat.
+    local busy = false
+    local function Keep(self)
+        if busy or not ns.db.skin then return end
+        busy = true
+        pcall(self.SetStatusBarTexture, self, FLAT)
+        if self.cqlColor then pcall(self.SetStatusBarColor, self, self.cqlColor[1], self.cqlColor[2], self.cqlColor[3]) end
+        busy = false
+    end
+    hooksecurefunc(bar, "SetStatusBarTexture", Keep)
+    if bar.SetStatusBarAtlas then hooksecurefunc(bar, "SetStatusBarAtlas", Keep) end
+end
+
+local function PowerColor(unit)
+    local ok, ptype, token = pcall(UnitPowerType, unit)
+    local c = ok and PowerBarColor and (PowerBarColor[token] or PowerBarColor[ptype])
+    if type(c) == "table" and c.r then return { c.r, c.g, c.b } end
+    return { 0.2, 0.4, 0.95 }
+end
+
+-- The game's frame art: classic global names, and the newer frames' containers.
+local function FrameArt(f, name)
+    local list = { _G[name .. "Texture"], _G[name .. "TextureFrameTexture"], _G[name .. "TextureFrame"],
+        rawget(f, "texture"), rawget(f, "Texture"), rawget(f, "FrameTexture"), rawget(f, "borderTexture") }
+    for _, key in ipairs({ "PlayerFrameContainer", "TargetFrameContainer", "FocusFrameContainer", "PetFrameContainer" }) do
+        local c = rawget(f, key)
+        if type(c) == "table" then
+            for _, k in ipairs({ "FrameTexture", "AlternatePowerFrameTexture", "VehicleFrameTexture", "BossPortraitFrameTexture" }) do
+                list[#list + 1] = rawget(c, k)
+            end
+        end
+    end
+    return list
+end
+
+function K:SkinUnitFrames()
+    local names = {}
+    for _, n in ipairs(UNIT_FRAMES) do names[#names + 1] = n end
+    local frames = {}
+    for _, n in ipairs(names) do if type(_G[n]) == "table" then frames[#frames + 1] = { _G[n], n } end end
+    if type(PartyFrame) == "table" then
+        for i = 1, 4 do
+            local m = rawget(PartyFrame, "MemberFrame" .. i)
+            if type(m) == "table" then frames[#frames + 1] = { m, "PartyFrameMember" .. i } end
+        end
+    end
+    local done = 0
+    for _, e in ipairs(frames) do
+        local f, name = e[1], e[2]
+        local hb = rawget(f, "healthbar") or rawget(f, "HealthBar") or _G[name .. "HealthBar"]
+        local mb = rawget(f, "manabar") or rawget(f, "ManaBar") or _G[name .. "ManaBar"]
+        if type(hb) == "table" then
+            local unit = rawget(f, "unit") or (f.GetAttribute and f:GetAttribute("unit"))
+            hb.cqlColor = HEALTH
+            FlatBar(hb, HEALTH)
+            if type(mb) == "table" then
+                mb.cqlColor = type(unit) == "string" and PowerColor(unit) or nil
+                FlatBar(mb, mb.cqlColor)
+            end
+            for _, t in ipairs(FrameArt(f, name)) do
+                HideTexture(t)
+                if type(t) == "table" and t.GetRegions and t.GetObjectType and t:GetObjectType() == "Frame" then
+                    for _, r in ipairs({ t:GetRegions() }) do
+                        if r.GetObjectType and r:GetObjectType() == "Texture" then HideTexture(r) end
+                    end
+                end
+            end
+            -- A dark panel with a thin green edge behind the bars.
+            if not rawget(f, "cqlPanel") then
+                local p = CreateFrame("Frame", nil, f, TEMPLATE)
+                p:SetPoint("TOPLEFT", hb, "TOPLEFT", -3, 3)
+                p:SetPoint("BOTTOMRIGHT", type(mb) == "table" and mb or hb, "BOTTOMRIGHT", 3, -3)
+                p:SetFrameLevel(math.max(0, (hb:GetFrameLevel() or 1) - 1))
+                ns.UI.Skin(p, 0.8)
+                if p.SetBackdropBorderColor then p:SetBackdropBorderColor(G()[1], G()[2], G()[3], 0.5) end
+                f.cqlPanel = p
+            end
+            done = done + 1
+        end
+    end
+    -- Mana colour follows power type changes (druid forms, a warrior's rage).
+    if not self.powerHooked and UnitFrameManaBar_UpdateType then
+        self.powerHooked = true
+        hooksecurefunc("UnitFrameManaBar_UpdateType", function(bar)
+            if not ns.db.skin or type(bar) ~= "table" or not rawget(bar, "cqlFlat") then return end
+            local unit = rawget(bar, "unit")
+            if type(unit) == "string" then
+                bar.cqlColor = PowerColor(unit)
+                pcall(bar.SetStatusBarTexture, bar, FLAT)
+                pcall(bar.SetStatusBarColor, bar, bar.cqlColor[1], bar.cqlColor[2], bar.cqlColor[3])
+            end
+        end)
+    end
+    if done > 0 then Note("unit frames", done .. " found") end
+end
+
 ------------------------------------------------------------------ chat
 -- Each chat window gets a dark panel with a thin green edge behind it (our own frame, anchored
 -- to it); Blizzard's chat background, tab art and typing-box art are hidden; tab names are
@@ -472,6 +582,7 @@ function K:Apply()
         self:SkinMicro()
         self:SkinPlates()
         self:SkinChat()
+        self:SkinUnitFrames()
     end)
     if not ok then ns:ReportError("UI skin", err) end
     self.applied = true
@@ -481,7 +592,7 @@ function K:Toggle()
     ns.db.skin = not ns.db.skin
     if ns.db.skin then
         self:Apply()
-        ns.Print("UI skin on: action bars, bags, menu buttons, nameplates, chat and tooltips now use the CosmiksQL look.")
+        ns.Print("UI skin on: action bars, bags, menu buttons, unit frames, nameplates, chat and tooltips now use the CosmiksQL look.")
     else
         self:RestorePlates()
         ns.Print("UI skin off. Type /reload to bring back the game's default look.")
