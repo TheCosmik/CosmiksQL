@@ -56,7 +56,10 @@ local function SkinButton(b, name)
     K.buttons[b] = true
     local icon = b.icon or b.Icon or _G[name .. "Icon"]
     if icon then
-        if b.IconMask and icon.RemoveMaskTexture then pcall(icon.RemoveMaskTexture, icon, b.IconMask) end
+        -- Round cutouts (action buttons: IconMask; the backpack and bag slots: CircleMask).
+        for _, key in ipairs({ "IconMask", "CircleMask", "IconCircleMask" }) do
+            if b[key] and icon.RemoveMaskTexture then pcall(icon.RemoveMaskTexture, icon, b[key]) end
+        end
         pcall(icon.SetTexCoord, icon, 0.08, 0.92, 0.08, 0.92)
         icon:ClearAllPoints()
         icon:SetPoint("TOPLEFT", 1, -1)
@@ -68,7 +71,9 @@ local function SkinButton(b, name)
         HideTexture(nt)
     end
     Clear(b)
+    -- Newer clients set the art with SetNormalAtlas (bag slots), older ones with SetNormalTexture.
     if b.SetNormalTexture then hooksecurefunc(b, "SetNormalTexture", Clear) end
+    if b.SetNormalAtlas then hooksecurefunc(b, "SetNormalAtlas", Clear) end
     for _, key in ipairs({ "NormalTexture", "SlotBackground", "SlotArt", "FloatingBG", "RightDivider", "BottomDivider" }) do
         HideTexture(b[key])
     end
@@ -279,6 +284,7 @@ function K:SkinTracker()
             self.trackerPanel = p
             Note("tracker", name)
         end
+        if t and self.trackerPanel and not self.trackerNoted then Note("tracker", name); self.trackerNoted = true end
         if t then
             -- Headers ("All Objectives", "Quests"): green text, Blizzard's header art hidden.
             for _, h in ipairs({ t.Header, t.HeaderMenu, t.QuestHeader, t.HeaderText }) do
@@ -306,6 +312,7 @@ function K:Apply()
     if InCombatLockdown() then self.pending = true; return end
     self.pending = false
     wipe(self.found)
+    self.trackerNoted = false
     local ok, err = pcall(function()
         self:SkinBars()
         self:HideArt()

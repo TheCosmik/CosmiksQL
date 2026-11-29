@@ -290,7 +290,11 @@ WorldMapFrame.GetCanvasScale = function() return 1 end
 WorldMapFrame.IsShown = function() return MAP_SHOWN end
 WorldMapFrame.OnMapChanged = function() end
 HOOKS = {}
-function hooksecurefunc(t, name, fn) HOOKS[#HOOKS + 1] = { t, name, fn } end
+function hooksecurefunc(t, name, fn)
+    HOOKS[#HOOKS + 1] = { t, name, fn }
+    local orig = rawget(t, name) or t[name]
+    rawset(t, name, function(...) local r = orig and orig(...); fn(...); return r end)
+end
 Enum = Enum or {}
 Enum.UIMapType = { Cosmic = 0, World = 1, Continent = 2, Zone = 3, Dungeon = 4, Micro = 5, Orphan = 6 }
 -- Eastern Kingdoms (1415) holds Elwynn (1429) and Stormwind (1453) at these spots.

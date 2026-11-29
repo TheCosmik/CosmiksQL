@@ -1039,6 +1039,12 @@ COMBAT = false; Fire("PLAYER_REGEN_ENABLED")
 check(Sk.buttons[MultiBarRightButton1] and not Sk.pending, "...and skins the rest once the fight ends")
 -- Bags, menu buttons and the quest tracker.
 FakeButton("MainMenuBarBackpackButton"); FakeButton("CharacterBag0Slot")
+-- Newer clients put bag art back with SetNormalAtlas, and the backpack has a round cutout.
+CharacterBag0Slot.GetNormalTexture = function(self) return self.NormalTexture end
+CharacterBag0Slot.SetNormalAtlas = function(self) self.NormalTexture.alpha = 1 end
+CharacterBag0Slot.CircleMask = CreateFrame("Frame")
+CharacterBag0Slot.icon.removed = {}
+CharacterBag0Slot.icon.RemoveMaskTexture = function(self, m) self.removed[m] = true end
 local micro = CreateFrame("Button", "QuestLogMicroButton")
 local savedTracker = ObjectiveTrackerFrame
 ObjectiveTrackerFrame = CreateFrame("Frame")
@@ -1046,6 +1052,9 @@ ObjectiveTrackerFrame.Header = CreateFrame("Frame"); ObjectiveTrackerFrame.Heade
 Sk:Apply()
 check(Sk.buttons[MainMenuBarBackpackButton] and Sk.buttons[CharacterBag0Slot] and MainMenuBarBackpackButton.NormalTexture.alpha == 0,
     "bag slots get the flat square look")
+CharacterBag0Slot:SetNormalAtlas("bag-border")
+check(CharacterBag0Slot.NormalTexture.alpha == 0 and CharacterBag0Slot.icon.removed[CharacterBag0Slot.CircleMask],
+    "bag slots stay flat when the game puts their art back, and lose the round cutout")
 check(Sk.buttons[micro] and micro.cqlEdge and micro.cqlBg, "menu buttons get the dark square and edge (their icons stay)")
 check(Sk.trackerPanel and ObjectiveTrackerFrame.Header.Text.color and ObjectiveTrackerFrame.Header.Text.color[2] > 0.8,
     "the quest tracker gets a dark panel and green headers")
