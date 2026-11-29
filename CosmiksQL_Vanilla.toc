@@ -31,6 +31,7 @@ Skin.lua
 Cooldowns.lua
 FlightETA.lua
 MapReveal.lua
+Comm.lua
 ProgressLog.lua
 TrackerHighlight.lua
 Search.lua

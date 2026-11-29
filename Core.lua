@@ -260,7 +260,7 @@ ev:SetScript("OnEvent", function(_, event, ...)
         for _, m in ipairs({ { "Auto", "auto quests" }, { "FastLoot", "fast loot" }, { "Highlight", "tracker highlight" },
             { "Travel", "travel" }, { "QuestMobs", "quest mobs" }, { "Repair", "auto repair" }, { "Focus", "focus quests" },
             { "Meter", "damage meter" }, { "Corpse", "corpse arrow" }, { "XP", "XP tracker" },
-            { "QuestItem", "quest item button" }, { "Trainer", "trainer reminder" }, { "Markers", "private markers" }, { "Camera", "camera snap-back" }, { "MapQuests", "map quest markers" }, { "MinimapQuests", "minimap markers" }, { "Skin", "UI skin" }, { "Cooldowns", "cooldown alerts" }, { "FlightETA", "flight ETA" }, { "MapReveal", "map reveal" },
+            { "QuestItem", "quest item button" }, { "Trainer", "trainer reminder" }, { "Markers", "private markers" }, { "Camera", "camera snap-back" }, { "MapQuests", "map quest markers" }, { "MinimapQuests", "minimap markers" }, { "Skin", "UI skin" }, { "Cooldowns", "cooldown alerts" }, { "FlightETA", "flight ETA" }, { "MapReveal", "map reveal" }, { "Comm", "addon messages" },
             { "Options", "options window" } }) do
             local ok, err = pcall(ns[m[1]].Enable, ns[m[1]])
             if not ok then ns:ReportError(m[2], err) end
@@ -391,6 +391,8 @@ SlashCmdList.COSMIKSQL = function(input)
     elseif cmd == "cooldowns" or cmd == "cd" or cmd == "cooldown" then
         ns.Cooldowns:Toggle()
         ns.Guide:UpdateToggles()
+    elseif cmd == "comm" and arg == "test" then
+        ns.Comm:Test()
     elseif cmd == "perf" or cmd == "lag" or cmd == "cpu" then
         ns:Perf()
     elseif cmd == "reveal" and arg == "debug" then

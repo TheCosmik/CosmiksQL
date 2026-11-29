@@ -1317,6 +1317,19 @@ check(ns.db.route and ns.Engine:Current() ~= nil, "route back on: the route pick
 ns.QuestLocData[999030], ns.QuestLocData[999031] = nil, nil
 LOG, WATCHED, RACE = savedLog2, savedWatched, savedRace2; ns.Engine:Build(); ns:Refresh()
 
+------------------------------------------------------------------ addon message test (friends, step 1)
+NAMES.player = "Cosmik"
+SENT_ADDON = {}; TIMERS = {}
+SlashCmdList.COSMIKSQL("comm test")
+check(SENT_ADDON[1] and SENT_ADDON[1][1] == "CosmiksQL" and SENT_ADDON[1][3] == "WHISPER" and SENT_ADDON[1][4] == "Cosmik",
+    "/cql comm test sends an invisible test message to yourself")
+RunTimers() -- the message comes back
+RunTimers() -- the 3-second check
+local cr = table.concat(ns.db.commDebug or {}, "\n")
+check(cr:find("prefix registered: true") and cr:find("received on WHISPER from Cosmik"), "...and saves what came back")
+check(#SENT_ADDON == 1, "nothing is sent to anyone else (not in a party or guild)")
+NAMES.player = nil
+
 ------------------------------------------------------------------ camera snap-back
 local cam = ns.Camera
 VIEWS = { saved = {}, set = {} }

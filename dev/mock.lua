@@ -345,3 +345,15 @@ function TakeTaxiNode(i) end
 function UnitPowerType() return 0, "MANA" end
 PowerBarColor = { MANA = { r = 0, g = 0, b = 1 } }
 function UnitFrameManaBar_UpdateType() end
+-- Addon messages (Comm.lua): a whisper to yourself comes straight back.
+SENT_ADDON = {}
+C_ChatInfo = {
+    RegisterAddonMessagePrefix = function() return true end,
+    SendAddonMessage = function(prefix, text, channel, target)
+        SENT_ADDON[#SENT_ADDON + 1] = { prefix, text, channel, target }
+        if channel == "WHISPER" then C_Timer.After(0, function() Fire("CHAT_MSG_ADDON", prefix, text, "WHISPER", target) end) end
+        return 0
+    end,
+}
+function IsInGuild() return false end
+function IsInInstance() return false, "none" end
