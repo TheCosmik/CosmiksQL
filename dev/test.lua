@@ -1401,6 +1401,21 @@ check(CosmiksQLFriends.shown and CosmiksQLFriends.rows[1].shown, "/cql friends o
 CosmiksQLFriends:Hide()
 ns:ClearGoTo(); ns.db.friends = nil; BNET = {}; NAMES.player = nil
 
+------------------------------------------------------------------ the options window: tabs
+local Op = ns.Options
+check(#Op.tabs == 7 and Op.tabs[1].text == "Leveling" and Op.tabs[7].text == "Friends", "options: seven tabs, Leveling to Friends")
+click(Op.tabs[3])
+local shownPages = 0
+for _, p in ipairs(Op.pages) do if p.shown then shownPages = shownPages + 1 end end
+check(Op.pages[3].shown and shownPages == 1 and ns.db.options.tab == 3, "clicking a tab shows just that page, and it's remembered")
+check(Op.rows.route.desc and Op.rows.route.desc.text:find("best leveling route"), "every setting has a line saying what it does")
+check(Op.rows.share and Op.buttons.friendslist and Op.buttons.cdmove and Op.buttons.cdtest, "actions are buttons (move pop-ups, example, friends list)")
+click(Op.buttons.cdmove)
+check(ns.Cooldowns.moving and Op.buttons.cdmove.text == "Save positions", "'Move cooldown pop-ups' turns into 'Save positions' while moving")
+click(Op.buttons.cdmove)
+check(not ns.Cooldowns.moving and Op.buttons.cdmove.text == "Move cooldown pop-ups", "...and back")
+click(Op.tabs[1])
+
 ------------------------------------------------------------------ camera snap-back
 local cam = ns.Camera
 VIEWS = { saved = {}, set = {} }
