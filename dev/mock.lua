@@ -377,3 +377,19 @@ CHAT_FILTERS = {}
 function ChatFrame_AddMessageEventFilter(event, fn) CHAT_FILTERS[event] = fn end
 ERR_CHAT_PLAYER_NOT_FOUND_S = "No player named '%s' is currently playing."
 function GetRealZoneText() return "The Deadmines" end
+-- Classic auction house (AuctionHouse.lua). AUCTIONS = { { itemID, count, buyout }, ... }
+AUCTIONS, AH_QUERIES = {}, {}
+function GetRealmName() return "Forever" end
+function CanSendAuctionQuery() return true, true end
+function QueryAuctionItems(...) AH_QUERIES[#AH_QUERIES + 1] = { ... }; C_Timer.After(0, function() Fire("AUCTION_ITEM_LIST_UPDATE") end) end
+function GetNumAuctionItems() return #AUCTIONS end
+function GetAuctionItemInfo(_, i)
+    local a = AUCTIONS[i]
+    if a then return "Item " .. a[1], 1, a[2], 1, true, 1, "", 1, 1, a[3], 0, nil, nil, "Seller", nil, 0, a[1] end
+end
+SELLITEM = nil -- { name, count, itemID }
+function GetAuctionSellItemInfo() if SELLITEM then return SELLITEM[1], 1, SELLITEM[2], 1, true, 0, 0, 1, 1, SELLITEM[3] end end
+MONEY_SET = {}
+function MoneyInputFrame_SetCopper(frame, c) MONEY_SET[frame] = c end
+StartPrice, BuyoutPrice = CreateFrame("Frame"), CreateFrame("Frame")
+AuctionFrame = CreateFrame("Frame")

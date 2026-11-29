@@ -33,6 +33,7 @@ FlightETA.lua
 MapReveal.lua
 Comm.lua
 Friends.lua
+AuctionHouse.lua
 ProgressLog.lua
 TrackerHighlight.lua
 Search.lua

@@ -301,7 +301,7 @@ check(ns.db.auto.accept == false and ns.db.auto.turnin == false and not opt.ques
 SlashCmdList.COSMIKSQL("auto")
 check(ns.db.auto.accept and opt.quests.on, "/cql auto turns it back on and updates the options window")
 for _, key in ipairs({ "autoskip", "focus", "autowatch", "track", "highlight", "item", "trainer", "xp", "skulls", "farplates",
-    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget", "minimap", "skin", "cooldowns", "cdbar", "reveal", "flight", "route" }) do
+    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget", "minimap", "skin", "cooldowns", "cdbar", "reveal", "flight", "route", "ah" }) do
     local r = opt[key]
     local before = r and r.on
     if r then click(r) end
@@ -1465,6 +1465,73 @@ check(CosmiksQLOptionsSearch.text == "" and Op.pages[2].shown and not Op.results
 Op:Search(""); click(Op.tabs[1])
 
 end
+------------------------------------------------------------------ auction house prices
+do
+local AHm = ns.Auction
+check(AHm:Kind() == "classic", "auction house: this client's kind is detected (classic here)")
+AUCTIONS = { { 2589, 20, 4000 }, { 2589, 5, 1500 }, { 2592, 1, 12000 }, { 2770, 10, 0 } } -- Linen x20 for 40s, x5 for 15s, Wool 1g20s, bid-only ore
+Fire("AUCTION_HOUSE_SHOW")
+check(CosmiksQLAuction and CosmiksQLAuction.shown, "opening the auction house shows the CosmiksQL prices panel beside it")
+click(CosmiksQLAuction.scan)
+check(AH_QUERIES[1] and AH_QUERIES[1][7] == true, "Scan all prices asks the game for a full scan")
+for _ = 1, 3 do RunTimers() end
+local ahFrame
+for _, f in ipairs(FRAMES) do if f.events.AUCTION_ITEM_LIST_UPDATE and f.events.REPLICATE_ITEM_LIST_UPDATE then ahFrame = f end end
+for _ = 1, 3 do ahFrame.scripts.OnUpdate(ahFrame, 0.1) end
+local p, t = AHm:Price(2589)
+check(p == 200 and t and not AHm.scanning, "the scan saves the lowest price per item (Linen: 2s each, from the cheaper stack)")
+check(AHm:Price(2592) == 12000 and AHm:Price(2770) == nil, "...a single item's price, and bid-only auctions are skipped")
+check(AHm:Store().lastFull, "...and remembers when the full scan was")
+-- Browsing a page updates prices.
+AUCTIONS = { { 2592, 2, 18000 } }
+Fire("AUCTION_ITEM_LIST_UPDATE")
+check(AHm:Price(2592) == 9000, "browsing: prices you see on a page are saved (Wool now 90s each)")
+-- Tooltips.
+local a, b = AHm:TooltipLines(2589, 10)
+check(a and a:find("each") and a:find("for 10") and b:find("scanned"), "item tooltips show the price, the stack's total and how old it is")
+check(AHm:TooltipLines(99999) == nil, "...and nothing for items with no price yet")
+-- Selling.
+SELLITEM = { "Linen Cloth", 20, 2589 }
+Fire("NEW_AUCTION_UPDATE")
+check(CosmiksQLAuction.sell.text:find("Selling 20 Linen Cloth") and CosmiksQLAuction.use.shown, "putting an item in the sell slot shows a suggested price")
+click(CosmiksQLAuction.use)
+check(MONEY_SET[BuyoutPrice] == 199 * 20 and MONEY_SET[StartPrice] and MONEY_SET[StartPrice] < MONEY_SET[BuyoutPrice],
+    "Use this price fills in a buyout just under the cheapest (1 copper less each) and a lower starting bid")
+SELLITEM = nil
+-- Bag value.
+BAGS = { [0] = { [1] = { id = 2589, quality = 1, count = 10 } } }
+ITEMS[2589] = { name = "Linen Cloth", price = 13 }
+local total, priced = AHm:BagValue()
+check(total == 2000 and priced == 1, "bag value: what your bags would fetch at auction")
+BAGS = {}
+-- Scans are limited (the game allows one about every 15 minutes).
+CanSendAuctionQuery = function() return true, false end
+PRINTED = {}; AHm:FullScan()
+check(PRINTED[1] and PRINTED[1]:find("every 15 minutes"), "too soon for another full scan: it says so")
+CanSendAuctionQuery = function() return true, true end
+Fire("AUCTION_HOUSE_CLOSED")
+check(not CosmiksQLAuction.shown, "closing the auction house hides the panel")
+SlashCmdList.COSMIKSQL("ah debug")
+check(ns.db.ahDebug and ns.db.ahDebug[1]:find("kind: classic"), "/cql ah debug says which auction house this client has")
+-- The newer kind of auction house (C_AuctionHouse).
+local REPL = { { 4306, 20, 20000 }, { 4306, 1, 900 } } -- Silk x20 for 2g, x1 for 9s
+C_AuctionHouse = {
+    ReplicateItems = function() C_Timer.After(0, function() Fire("REPLICATE_ITEM_LIST_UPDATE") end) end,
+    GetNumReplicateItems = function() return #REPL end,
+    GetReplicateItemInfo = function(i) local a = REPL[i + 1]; if a then return "Silk", 1, a[2], 1, true, 1, 0, 1, 1, a[3], 0, nil, nil, "x", nil, 0, a[1], true end end,
+    GetBrowseResults = function() return { { itemKey = { itemID = 4338 }, minPrice = 2500, totalQuantity = 40 } } end,
+}
+AHm:Store().lastFull = nil
+check(AHm:Kind() == "modern", "the newer auction house is detected too")
+Fire("AUCTION_HOUSE_SHOW"); AHm:FullScan(); RunTimers()
+for _ = 1, 3 do ahFrame.scripts.OnUpdate(ahFrame, 0.1) end
+check(AHm:Price(4306) == 900, "full scan on the newer auction house (cheapest Silk: 9s)")
+Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check(AHm:Price(4338) == 2500, "...and browsing it saves prices too")
+Fire("AUCTION_HOUSE_CLOSED")
+C_AuctionHouse = nil
+end
+
 ------------------------------------------------------------------ camera snap-back
 local cam = ns.Camera
 VIEWS = { saved = {}, set = {} }

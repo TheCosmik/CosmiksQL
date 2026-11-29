@@ -43,6 +43,7 @@ local KEYWORDS = {
     repair = "repair gear durability broken vendor gold money",
     share = "share location friends position privacy where",
     friendslist = "friends list add social party buddy",
+    ah = "auction house ah prices price scan sell buy gold value tooltip market auctionator",
 }
 
 -- Tabs: { name, items }. An item is a setting { key, label, explanation, get, toggle } or an
@@ -116,6 +117,8 @@ local function Tabs()
                 function() return db.fastLoot end, function() ns:ToggleFastLoot() end },
             { "sell", "Sell grey items", "Greys are sold when you open a vendor. Hold Shift to skip once.",
                 function() return db.autoSell end, function() ns.Repair:ToggleSell() end },
+            { "ah", "Auction house prices", "Scan prices at the auction house; see them in item tooltips; get a selling price.",
+                function() return not ns.db.ah or ns.db.ah.on ~= false end, function() ns.Auction:Toggle() end },
             { "repair", "Auto repair", "All your gear is repaired at vendors that repair. Hold Shift to skip once.",
                 function() return db.autoRepair end, function() ns.Repair:Toggle() end },
         } },
