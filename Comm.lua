@@ -61,8 +61,32 @@ function C:Test()
         end
     end
     Add("Battle.net game data: %s, Battle.net friends online in WoW: %d", bnSend and "available" or "not available", inWoW)
-    ns.Print("Addon message test sent; checking what came back in 3 seconds...")
-    C_Timer.After(3, function()
+    -- A hidden channel: you normally receive your own channel messages, so this tests sending and
+    -- receiving without anyone else. Joined for the test and left again afterwards.
+    local CHANNEL = "CosmiksQLnet"
+    local eventsBefore = C.allEvents or 0
+    if JoinTemporaryChannel and GetChannelName then
+        pcall(JoinTemporaryChannel, CHANNEL)
+        if ChatFrame_RemoveChannel and DEFAULT_CHAT_FRAME then pcall(ChatFrame_RemoveChannel, DEFAULT_CHAT_FRAME, CHANNEL) end
+        C_Timer.After(1.5, function()
+            local okI, id = pcall(GetChannelName, CHANNEL)
+            if okI and type(id) == "number" and id > 0 then
+                Add("hidden channel %d: %s", id, Send("test:" .. stamp, "CHANNEL", id))
+            else
+                Add("hidden channel: couldn't join (%s)", tostring(id))
+            end
+        end)
+    else
+        Add("hidden channel: this client can't join channels from addons")
+    end
+    ns.Print("Addon message test sent; checking what came back in 5 seconds...")
+    C_Timer.After(5, function()
+        if LeaveChannelByName then pcall(LeaveChannelByName, CHANNEL) end
+        local prefixes = {}
+        for p, n in pairs(C.prefixes or {}) do if #prefixes < 6 then prefixes[#prefixes + 1] = p .. " x" .. n end end
+        Add("addon messages arriving from any addon: %d during the test, %d since login (%s)%s", (C.allEvents or 0) - eventsBefore,
+            C.allEvents or 0, #prefixes > 0 and table.concat(prefixes, ", ") or "none",
+            (C.hiddenPrefixes or 0) > 0 and (", " .. C.hiddenPrefixes .. " with hidden prefixes") or "")
         local got = 0
         for _, r in ipairs(C.received) do
             if r.text == "test:" .. stamp or r.text == "<hidden>" then
@@ -83,6 +107,14 @@ function C:Enable()
     pcall(f.RegisterEvent, f, "CHAT_MSG_ADDON")
     pcall(f.RegisterEvent, f, "BN_CHAT_MSG_ADDON")
     f:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
+        -- Every addon message that arrives, from any addon: shows whether they reach addons at all.
+        C.allEvents = (C.allEvents or 0) + 1
+        if type(prefix) == "string" and not IsSecret(prefix) then
+            C.prefixes = C.prefixes or {}
+            C.prefixes[prefix] = (C.prefixes[prefix] or 0) + 1
+        else
+            C.hiddenPrefixes = (C.hiddenPrefixes or 0) + 1
+        end
         C:OnMessage(prefix, text, channel, sender)
     end)
 end

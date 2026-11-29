@@ -1325,11 +1325,15 @@ SENT_ADDON = {}; TIMERS = {}
 SlashCmdList.COSMIKSQL("comm test")
 check(SENT_ADDON[1] and SENT_ADDON[1][1] == "CosmiksQL" and SENT_ADDON[1][3] == "WHISPER" and SENT_ADDON[1][4] == "Cosmik",
     "/cql comm test sends an invisible test message to yourself")
-RunTimers() -- the message comes back
-RunTimers() -- the 3-second check
+for _ = 1, 4 do RunTimers() end -- the message comes back, the channel test, the 5-second check
 local cr = table.concat(ns.db.commDebug or {}, "\n")
 check(cr:find("prefix registered: true") and cr:find("received on WHISPER from Cosmik"), "...and saves what came back")
-check(#SENT_ADDON == 1, "nothing is sent to anyone else (not in a party or guild)")
+local gotChannel = false
+for _, r in ipairs(ns.Comm.received) do if r.channel == "CHANNEL" then gotChannel = true end end
+check(cr:find("hidden channel 5: sent") and gotChannel and not JOINED.CosmiksQLnet,
+    "it also tests a hidden channel, and leaves it afterwards")
+check(cr:find("addon messages arriving from any addon: %d+"), "...and counts every addon message that arrives")
+check(#SENT_ADDON == 2 and SENT_ADDON[2][3] == "CHANNEL", "nothing is sent to anyone else (not in a party or guild)")
 NAMES.player = nil
 
 ------------------------------------------------------------------ camera snap-back
