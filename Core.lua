@@ -334,6 +334,8 @@ SlashCmdList.COSMIKSQL = function(input)
     elseif (cmd == "cooldowns" or cmd == "cd" or cmd == "cooldown") and (arg == "bar" or arg == "row") then
         ns.Cooldowns:ToggleBar()
         ns.Guide:UpdateToggles()
+    elseif (cmd == "cooldowns" or cmd == "cd" or cmd == "cooldown") and arg == "debug" then
+        ns.Cooldowns:Debug()
     elseif (cmd == "cooldowns" or cmd == "cd" or cmd == "cooldown") and arg == "test" then
         ns.Cooldowns:Test()
     elseif cmd == "cooldowns" or cmd == "cd" or cmd == "cooldown" then

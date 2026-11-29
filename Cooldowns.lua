@@ -132,6 +132,7 @@ function CD:Scan()
                 if not self.ends[key] or math.abs(self.ends[key] - done) > 0.5 then
                     self.ends[key], self.icons[key], self.names[key] = done, icon, name
                     self.starts[key], self.durs[key] = start, duration
+                    if self.plainKeys then self.plainKeys[key] = true end
                 end
             elseif plain and type(duration) == "number" and duration <= GCD and self.ends[key] and self.ends[key] - now > 0.3 then
                 self.ends[key] = nil -- reset early (a proc, a talent): no pulse needed
@@ -296,6 +297,11 @@ function CD:OnUse(slot)
     if not key then return end
     local start, duration, plain = SlotCooldown(slot)
     if start == nil then return end
+    -- Hidden numbers but our own timer from the cast knows: use that.
+    if not plain and self.ends[key] and self.ends[key] - GetTime() > 0.2 then
+        self:Show("notready", icon, name, self.starts[key], self.durs[key], true)
+        return
+    end
     if plain then
         if type(duration) ~= "number" or duration <= GCD or start <= 0 then return end
         if start + duration - GetTime() <= 0.2 then return end
@@ -322,15 +328,84 @@ function CD:Test()
     end)
 end
 
+------------------------------------------------------------------ from casts
+-- The game may hide cooldown times in combat, so every cast by you or your pet also starts a
+-- timer of our own from the spell's normal cooldown length (GetSpellBaseCooldown, a plain number).
+-- Whenever the action bars do give plain numbers, Scan corrects it (talents, haste).
+local function SpellIcon(id)
+    if C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(id) end
+    return GetSpellTexture and GetSpellTexture(id)
+end
+local function SpellName(id)
+    if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
+    return GetSpellInfo and (GetSpellInfo(id))
+end
+
+function CD:BaseCooldown(id)
+    if not GetSpellBaseCooldown then return nil end
+    local ok, ms = pcall(GetSpellBaseCooldown, id)
+    if not ok or type(ms) ~= "number" or IsSecret(ms) then return nil end
+    return ms / 1000
+end
+
+function CD:OnCast(unit, spellID)
+    if not ns.db.cooldowns.on or (unit ~= "player" and unit ~= "pet") then return end
+    if type(spellID) ~= "number" or IsSecret(spellID) then return end
+    local base = self:BaseCooldown(spellID)
+    self.lastCast = { id = spellID, base = base }
+    if not base or base <= GCD then return end
+    local key, now = "spell:" .. spellID, GetTime()
+    -- Already timed from plain numbers for this same cast: keep that.
+    if self.ends[key] and self.ends[key] > now + base - 1 and self.plainKeys[key] then return end
+    self.ends[key], self.starts[key], self.durs[key] = now + base, now, base
+    self.icons[key] = self.icons[key] or SpellIcon(spellID)
+    self.names[key] = self.names[key] or SpellName(spellID)
+    self.plainKeys[key] = nil
+end
+
+-- /cql cooldowns debug: what the game reports for your bars and your last cast, saved for fixing.
+function CD:Debug()
+    local out = {}
+    local function Add(fmt, ...) out[#out + 1] = fmt:format(...) end
+    Add("in combat: %s, issecretvalue: %s, GetSpellBaseCooldown: %s", tostring(InCombatLockdown()),
+        tostring(issecretvalue ~= nil), tostring(GetSpellBaseCooldown ~= nil))
+    local shown = 0
+    for slot = 1, SCAN_SLOTS do
+        local key = SlotInfo(slot)
+        if key then
+            local start, duration, plain = SlotCooldown(slot)
+            local s = IsSecret(start) and "<hidden>" or tostring(start)
+            local d = IsSecret(duration) and "<hidden>" or tostring(duration)
+            if plain == false or (type(duration) == "number" and duration > 0) then
+                Add("slot %d %s: start=%s duration=%s plain=%s", slot, key, s, d, tostring(plain))
+                shown = shown + 1
+                if shown >= 15 then break end
+            end
+        end
+    end
+    if self.lastCast then Add("last cast: spell %s, base cooldown %s", tostring(self.lastCast.id), tostring(self.lastCast.base)) end
+    local n = 0
+    for _ in pairs(self.ends) do n = n + 1 end
+    Add("timers running: %d", n)
+    ns.db.cooldownDebug = out
+    for _, l in ipairs(out) do ns.Print("%s", l) end
+    ns.Print("Saved. Type /reload so it's written to your settings file.")
+end
+
 function CD:Enable()
+    self.plainKeys = {}
     -- Pressing an action: hook the game's action call (both clicks and key bindings go through it).
     if UseAction then hooksecurefunc("UseAction", function(slot) CD:OnUse(slot) end) end
     local f = CreateFrame("Frame")
     for _, e in ipairs({ "SPELL_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN",
-        "ACTIONBAR_SLOT_CHANGED", "PLAYER_ENTERING_WORLD", "UI_ERROR_MESSAGE" }) do
+        "ACTIONBAR_SLOT_CHANGED", "PLAYER_ENTERING_WORLD", "UI_ERROR_MESSAGE", "UNIT_SPELLCAST_SUCCEEDED" }) do
         pcall(f.RegisterEvent, f, e)
     end
-    f:SetScript("OnEvent", function(_, event, a, b)
+    f:SetScript("OnEvent", function(_, event, a, b, c)
+        if event == "UNIT_SPELLCAST_SUCCEEDED" then
+            CD:OnCast(a, c)
+            return
+        end
         if event == "UI_ERROR_MESSAGE" then
             -- "Spell is not ready yet" / "Item is not ready yet" right after a press.
             local msg = type(b) == "string" and b or (type(a) == "string" and a) or nil

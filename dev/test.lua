@@ -1173,6 +1173,34 @@ check(ns.db.cooldowns.barPoint == "BOTTOM" and ns.db.cooldowns.barY == 300 and n
 SlashCmdList.COSMIKSQL("cooldowns move")
 check(not CDm.moving and not CosmiksQLCooldown.shown, "...and /cql cooldowns move again finishes")
 ACTIONS, ACTION_CD = {}, {}; wipe(CDm.ends); CdTick()
+-- In combat the game may hide cooldown numbers: casts start our own timer from the spell's normal cooldown.
+local HID2 = {}
+local function H2(v) return setmetatable({ v = v }, HID2) end
+local oldSec = issecretvalue
+issecretvalue = function(v) return getmetatable(v) == HID2 end
+BASECD = { [3044] = 6000, [17253] = 10000, [75] = 0 } -- Arcane Shot 6 s, pet Bite 10 s, Auto Shot none
+ACTIONS = { [2] = { "spell", 3044, 132218 } }
+ACTION_CD = { [2] = { H2(NOW), H2(6) } }
+Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 3044); Fire("SPELL_UPDATE_COOLDOWN"); CdTick()
+check(CDm.ends["spell:3044"] and math.abs(CDm.ends["spell:3044"] - (NOW + 6)) < 0.01 and CDm.barCount == 1,
+    "hidden numbers in combat: a cast still puts its icon and timer on the cooldown row")
+Fire("UNIT_SPELLCAST_SUCCEEDED", "pet", "Cast-2", 17253); CdTick()
+check(CDm.ends["spell:17253"] and CDm.barCount == 2, "your pet's abilities are timed too (they aren't on your bars)")
+Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3", 75); CdTick()
+check(not CDm.ends["spell:75"], "spells with no cooldown of their own aren't added")
+CDm.lastShown = nil; UseAction(2)
+check(CDm.lastShown and CDm.lastShown.mode == "notready" and rawget(CosmiksQLCooldown, "until_") == NOW + 6,
+    "pressing it again shows the time left from our own timer")
+NOW = NOW + 3; CdTick()
+check(CDm.barCount == 2 and CosmiksQLCooldownBar.icons[1].time.text == "3.0", "the icon stays on the row with its timer the whole time")
+NOW = NOW + 3.1; CDm.lastShown = nil; CdTick()
+check(not CDm.ends["spell:3044"] and CDm.barCount == 1 and CDm.lastShown and CDm.lastShown.mode == "ready",
+    "...until it's ready: then it leaves the row and pulses")
+NOW = NOW + 5; CdTick()
+check(CDm.barCount == 0, "the pet's goes when its 10 seconds are up")
+issecretvalue = oldSec; BASECD = {}; ACTIONS, ACTION_CD = {}, {}; wipe(CDm.ends); CdTick()
+PRINTED = {}; SlashCmdList.COSMIKSQL("cooldowns debug")
+check(ns.db.cooldownDebug and #ns.db.cooldownDebug > 1, "/cql cooldowns debug saves what the game reports")
 
 ------------------------------------------------------------------ camera snap-back
 local cam = ns.Camera

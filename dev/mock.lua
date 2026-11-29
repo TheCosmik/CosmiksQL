@@ -323,3 +323,5 @@ function GetActionTexture(slot) local a = ACTIONS[slot]; return a and a[3] end
 function GetActionCooldown(slot) local c = ACTION_CD[slot]; if c then return c[1], c[2], 1 end return 0, 0, 1 end
 function UseAction(slot) end
 SPELL_FAILED_NOT_READY = "Spell is not ready yet."
+BASECD = {} -- [spellID] = milliseconds (GetSpellBaseCooldown)
+function GetSpellBaseCooldown(id) return BASECD[id] or 0, 1500 end

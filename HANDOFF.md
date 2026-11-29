@@ -220,6 +220,9 @@
 - **`Trainer.lua`:** due when level ≥ next even level after `CosmiksQLCharDB.trainedLevel` (set to the current level the first time, then on `TRAINER_SHOW` for class trainers). Nearest `"<Class> Trainer"` from `NpcData`, skipping Horde maps, falling back to the race capital. `db.trainer`.
 - 239 tests pass. **Unverified in game:** all of it. The things most likely to need fixes: secure button behaviour (key binding on key-down), `C_DeathInfo` on Forever, `UseContainerItem` selling, and the options window layout.
 
+## Cooldown timers from casts (2026-11-29)
+- User report: the row was inconsistent. Cause (most likely): hidden cooldown values in combat, so only bar readings outside combat were counted, and pet abilities were never on the bars. Now `UNIT_SPELLCAST_SUCCEEDED` (player and pet) starts a timer from `GetSpellBaseCooldown` (ms; skipped if 1.6 s or less). Plain bar readings overwrite it and mark the key in `plainKeys`. The not-ready pop-up uses our timer when the reading is hidden. `/cql cooldowns debug` → `CosmiksQLDB.cooldownDebug` (secret or plain per slot, the last cast, the timer count). 379 tests pass. **Unverified:** whether `GetSpellBaseCooldown` and the cast spellID are plain on Forever in combat.
+
 ## Cooldown row + move mode (2026-11-29)
 - `Cooldowns.lua`: `CD.starts/durs` kept beside `ends`; `CD:DrawBar()` (every Tick) lays out up to 12 icons in `CosmiksQLCooldownBar`, soonest first, centred, each with a Cooldown sweep (numbers hidden) and our time text; hidden when empty. `db.cooldowns.bar` (on), `barPoint/barX/barY`. `CD:Move()` toggles `CD.moving`: both frames become draggable, show placeholders and save on OnDragStop. Only plain (non-secret) cooldowns are tracked, so on Forever cooldowns started in combat may only appear after it. 371 tests pass.
 
