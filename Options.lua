@@ -46,6 +46,8 @@ local function Items()
             function() return db.farPlates end, function() ns.QuestMobs:ToggleRange() end },
         { "marks", "Private markers", "Raid-style icons over party members that only you can see. Use the marker bar (shown in a group) or /cql mark star.",
             function() return db.marks.on end, function() ns.Markers:Toggle() end },
+        { "cooldowns", "Cooldown alerts", "When a spell or item on your bars comes off cooldown, its icon pops up in the middle of the screen. Press something that isn't ready and it shows the time left. /cql cooldowns test shows an example.",
+            function() return db.cooldowns.on end, function() ns.Cooldowns:Toggle() end },
         { "skin", "Reskin the game's UI", "Action bars and tooltips in the CosmiksQL look: flat dark buttons with a green hover edge, no bar art, dark green-edged tooltips. Same layout as the default UI. Turning it off needs a /reload.",
             function() return db.skin end, function() ns.Skin:Toggle() end },
         { "camera", "Snap camera back", "After you look around by holding left-click, letting go snaps the camera straight back instead of drifting. Uses camera view slot 5.",

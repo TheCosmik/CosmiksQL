@@ -291,6 +291,7 @@ WorldMapFrame.IsShown = function() return MAP_SHOWN end
 WorldMapFrame.OnMapChanged = function() end
 HOOKS = {}
 function hooksecurefunc(t, name, fn)
+    if type(t) == "string" then t, name, fn = _G, t, name end
     HOOKS[#HOOKS + 1] = { t, name, fn }
     local orig = rawget(t, name) or t[name]
     rawset(t, name, function(...) local r = orig and orig(...); fn(...); return r end)
@@ -313,3 +314,12 @@ Minimap = CreateFrame("Frame")
 Minimap.GetZoom = function() return MINIMAP_ZOOM end
 Minimap.GetWidth = function() return 140 end
 function IsIndoors() return false end
+
+-- Action slots and cooldowns (Cooldowns.lua). ACTIONS[slot] = { kind, id, icon }; ACTION_CD[slot] = { start, duration }
+ACTIONS, ACTION_CD = {}, {}
+function HasAction(slot) return ACTIONS[slot] ~= nil end
+function GetActionInfo(slot) local a = ACTIONS[slot]; if a then return a[1], a[2] end end
+function GetActionTexture(slot) local a = ACTIONS[slot]; return a and a[3] end
+function GetActionCooldown(slot) local c = ACTION_CD[slot]; if c then return c[1], c[2], 1 end return 0, 0, 1 end
+function UseAction(slot) end
+SPELL_FAILED_NOT_READY = "Spell is not ready yet."

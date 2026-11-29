@@ -28,6 +28,7 @@ Camera.lua
 MapQuests.lua
 MinimapQuests.lua
 Skin.lua
+Cooldowns.lua
 ProgressLog.lua
 TrackerHighlight.lua
 Search.lua

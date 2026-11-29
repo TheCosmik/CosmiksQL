@@ -301,7 +301,7 @@ check(ns.db.auto.accept == false and ns.db.auto.turnin == false and not opt.ques
 SlashCmdList.COSMIKSQL("auto")
 check(ns.db.auto.accept and opt.quests.on, "/cql auto turns it back on and updates the options window")
 for _, key in ipairs({ "autoskip", "focus", "autowatch", "track", "highlight", "item", "trainer", "xp", "skulls", "farplates",
-    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget", "minimap", "skin" }) do
+    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget", "minimap", "skin", "cooldowns" }) do
     local r = opt[key]
     local before = r and r.on
     if r then click(r) end
@@ -1063,6 +1063,51 @@ PRINTED = {}; SlashCmdList.COSMIKSQL("skin debug")
 check(ns.db.skinDebug and table.concat(ns.db.skinDebug, "\n"):find("ActionButton x12"), "/cql skin debug lists what it found")
 PRINTED = {}; SlashCmdList.COSMIKSQL("skin")
 check(not ns.db.skin and PRINTED[1]:find("/reload"), "turning it off says a /reload brings the default look back")
+
+------------------------------------------------------------------ cooldown alerts
+local CDm = ns.Cooldowns
+local cdFrame
+for _, f in ipairs(FRAMES) do if f.events.SPELL_UPDATE_COOLDOWN and f.events.UI_ERROR_MESSAGE then cdFrame = f end end
+local function CdTick() cdFrame.scripts.OnUpdate(cdFrame, 0.2) end
+ACTIONS = { [1] = { "spell", 133, 135812 }, [2] = { "spell", 116, 135846 }, [3] = { "item", 6948, 134414 } }
+ACTION_CD = { [1] = { NOW, 8 }, [2] = { NOW, 1.5 } }
+Fire("SPELL_UPDATE_COOLDOWN")
+check(CDm.ends["spell:133"] == NOW + 8 and not CDm.ends["spell:116"], "cooldowns: real cooldowns are watched, the global cooldown isn't")
+NOW = NOW + 2; CDm.lastShown = nil
+UseAction(1)
+check(CDm.lastShown and CDm.lastShown.mode == "notready" and CosmiksQLCooldown.shown and CosmiksQLCooldown.until_ == NOW + 6,
+    "pressing a spell that's on cooldown pops up its icon with the time left")
+CDm.lastShown = nil; UseAction(2)
+check(CDm.lastShown == nil, "...but not for the global cooldown")
+NOW = NOW + 6.1; ACTION_CD[1] = nil; CDm.lastShown = nil
+CdTick()
+check(CDm.lastShown and CDm.lastShown.mode == "ready" and CDm.lastShown.icon == 135812 and not CDm.ends["spell:133"],
+    "when the cooldown ends, its icon pulses in the middle of the screen (once)")
+CDm.lastShown = nil; CdTick()
+check(CDm.lastShown == nil, "...and only once")
+ACTION_CD[3] = { NOW, 30 }; Fire("BAG_UPDATE_COOLDOWN")
+check(CDm.ends["item:6948"], "item cooldowns are watched too")
+ACTION_CD[3] = { 0, 0 }; Fire("BAG_UPDATE_COOLDOWN"); CDm.lastShown = nil; CdTick()
+check(not CDm.ends["item:6948"] and CDm.lastShown == nil, "a cooldown reset early (a proc) doesn't pulse")
+-- Hidden numbers in combat (WoW Forever): no maths on them; the pop-up only follows the game's own "not ready" error.
+local HID = {}
+local function H(v) return setmetatable({ v = v }, HID) end
+local oldSecret = issecretvalue
+issecretvalue = function(v) return getmetatable(v) == HID end
+ACTION_CD[1] = { H(NOW), H(8) }
+Fire("SPELL_UPDATE_COOLDOWN")
+check(not CDm.ends["spell:133"], "hidden cooldown numbers aren't used for the ready pulse")
+CDm.lastShown = nil; UseAction(1)
+check(CDm.lastShown == nil, "hidden numbers and no 'not ready' error: no pop-up (could be the global cooldown)")
+Fire("UI_ERROR_MESSAGE", 0, SPELL_FAILED_NOT_READY); UseAction(1)
+check(CDm.lastShown and CDm.lastShown.mode == "notready" and rawget(CosmiksQLCooldown, "until_") == nil,
+    "with the game's 'not ready' error it pops up and lets the game's sweep show the time")
+issecretvalue = oldSecret; ACTION_CD = {}; CDm.notReadyError = nil
+SlashCmdList.COSMIKSQL("cooldowns")
+CDm.lastShown = nil; ACTION_CD[1] = { NOW, 8 }; UseAction(1)
+check(not ns.db.cooldowns.on and CDm.lastShown == nil, "/cql cooldowns turns the pop-ups off")
+SlashCmdList.COSMIKSQL("cooldowns")
+ACTIONS, ACTION_CD = {}, {}; wipe(CDm.ends)
 
 ------------------------------------------------------------------ camera snap-back
 local cam = ns.Camera

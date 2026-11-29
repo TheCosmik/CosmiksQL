@@ -36,6 +36,7 @@ local DEFAULTS = {
     mapTarget = true, -- the arrow's target (and next travel stop) on the world map (MapQuests.lua)
     minimapQuests = true, -- the same markers on the minimap (MinimapQuests.lua)
     skin = false, -- the game's action bars and tooltips in the CosmiksQL look (Skin.lua)
+    cooldowns = { on = true, point = "CENTER", x = 0, y = 120 }, -- ready pulse / still-on-cooldown pop-up (Cooldowns.lua)
     highlight = true, -- color the current route quest green in the quest tracker
     autoTrack = true, -- add the current route quest to the quest tracker (once per step)
     questMobs = true, -- skull over the nameplates of mobs you still need for a quest (QuestMobs.lua)
@@ -213,7 +214,7 @@ ev:SetScript("OnEvent", function(_, event, ...)
         for _, m in ipairs({ { "Auto", "auto quests" }, { "FastLoot", "fast loot" }, { "Highlight", "tracker highlight" },
             { "Travel", "travel" }, { "QuestMobs", "quest mobs" }, { "Repair", "auto repair" }, { "Focus", "focus quests" },
             { "Meter", "damage meter" }, { "Corpse", "corpse arrow" }, { "XP", "XP tracker" },
-            { "QuestItem", "quest item button" }, { "Trainer", "trainer reminder" }, { "Markers", "private markers" }, { "Camera", "camera snap-back" }, { "MapQuests", "map quest markers" }, { "MinimapQuests", "minimap markers" }, { "Skin", "UI skin" },
+            { "QuestItem", "quest item button" }, { "Trainer", "trainer reminder" }, { "Markers", "private markers" }, { "Camera", "camera snap-back" }, { "MapQuests", "map quest markers" }, { "MinimapQuests", "minimap markers" }, { "Skin", "UI skin" }, { "Cooldowns", "cooldown alerts" },
             { "Options", "options window" } }) do
             local ok, err = pcall(ns[m[1]].Enable, ns[m[1]])
             if not ok then ns:ReportError(m[2], err) end
@@ -275,6 +276,7 @@ local HELP = {
     "/cql mapquests - toggle the quest markers on the world map (! to pick up, ? to turn in, dots for objectives)",
     "/cql maptarget - toggle showing where the arrow points on the world map",
     "/cql minimap - toggle the quest markers and arrow target on the minimap",
+    "/cql cooldowns - toggle the cooldown pop-ups (/cql cooldowns test shows an example)",
     "/cql skin - toggle the CosmiksQL look for the game's action bars and tooltips (turning it off needs /reload)",
     "/cql camera - toggle snapping the camera straight back after you look around with left-click",
     "/cql mark - show or hide the private marker bar; /cql mark star (or 1-8) marks your target, /cql mark clear removes all",
@@ -323,6 +325,11 @@ SlashCmdList.COSMIKSQL = function(input)
         ns.XP:Toggle()
     elseif cmd == "mapquests" or cmd == "map" or cmd == "pins" then
         ns.MapQuests:Toggle()
+        ns.Guide:UpdateToggles()
+    elseif (cmd == "cooldowns" or cmd == "cd" or cmd == "cooldown") and arg == "test" then
+        ns.Cooldowns:Test()
+    elseif cmd == "cooldowns" or cmd == "cd" or cmd == "cooldown" then
+        ns.Cooldowns:Toggle()
         ns.Guide:UpdateToggles()
     elseif cmd == "skin" and arg == "debug" then
         ns.Skin:Debug()

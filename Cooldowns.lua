@@ -1,0 +1,214 @@
+-- Cooldown alerts (on by default; Options > Display, or /cql cooldowns), for everything on your
+-- action bars:
+--   * Ready pulse: when a spell or item comes off cooldown, its icon pops up in the middle of the
+--     screen for a moment and fades out.
+--   * Still on cooldown: press something that isn't ready and its icon pops up with the time
+--     left and a clock sweep.
+-- The global cooldown (the short lock after every ability) is ignored.
+--
+-- WoW Forever may hide exact cooldown times from addons in combat (secret values). Then the
+-- "still on cooldown" pop-up hands the times straight to the game's own cooldown sweep, which
+-- shows the countdown itself, and the ready pulse only happens outside combat.
+local _, ns = ...
+local CD = { ends = {}, icons = {}, names = {} }
+ns.Cooldowns = CD
+
+local GCD = 1.6          -- anything this short is the global cooldown
+local SCAN_SLOTS = 180   -- action slots to watch (every bar, pages and stances)
+local PULSE_TIME = 0.9   -- seconds the ready pulse is on screen
+local NOTREADY_TIME = 1.4
+local function IsSecret(v) return issecretvalue ~= nil and issecretvalue(v) or false end
+
+local function Plain(...)
+    for i = 1, select("#", ...) do
+        local v = select(i, ...)
+        if v ~= nil and IsSecret(v) then return false end
+    end
+    return true
+end
+
+-- What's in an action slot: a key ("spell:133" / "item:6948" / "slot:5"), its icon and name.
+local function SlotInfo(slot)
+    if not (GetActionInfo and HasAction and HasAction(slot)) then return nil end
+    local ok, kind, id = pcall(GetActionInfo, slot)
+    if not ok or not kind or IsSecret(kind) or IsSecret(id) then return nil end
+    local key = (kind == "spell" or kind == "item" or kind == "macro") and (kind .. ":" .. tostring(id)) or ("slot:" .. slot)
+    local icon = GetActionTexture and GetActionTexture(slot)
+    local name
+    if kind == "spell" then
+        name = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id)) or (GetSpellInfo and GetSpellInfo(id))
+    elseif kind == "item" then
+        name = (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)) or (GetItemInfo and GetItemInfo(id))
+    end
+    return key, icon, name
+end
+
+-- start, duration for a slot (numbers, possibly secret), and whether they're plain numbers.
+local function SlotCooldown(slot)
+    if not GetActionCooldown then return nil end
+    local ok, start, duration, enabled = pcall(GetActionCooldown, slot)
+    if not ok then return nil end
+    if type(start) == "table" and not IsSecret(start) then start, duration, enabled = start.startTime, start.duration, start.isEnabled end
+    return start, duration, Plain(start, duration, enabled) and (enabled ~= 0 and enabled ~= false)
+end
+
+------------------------------------------------------------------ the pop-up
+function CD:Frame()
+    if self.frame then return self.frame end
+    local db = ns.db.cooldowns
+    local f = CreateFrame("Frame", "CosmiksQLCooldown", UIParent)
+    f:SetSize(56, 56)
+    f:SetPoint(db.point, UIParent, db.point, db.x, db.y)
+    f:SetFrameStrata("HIGH")
+    f:EnableMouse(false)
+    f.edge = CreateFrame("Frame", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f.edge:SetPoint("TOPLEFT", -2, 2)
+    f.edge:SetPoint("BOTTOMRIGHT", 2, -2)
+    ns.UI.Skin(f.edge, 0.6)
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetAllPoints()
+    f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    f.cd = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate")
+    f.cd:SetAllPoints()
+    f.time = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    f.time:SetPoint("CENTER", 0, 0)
+    f.time:SetShadowOffset(1, -1)
+    f.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.label:SetPoint("TOP", f, "BOTTOM", 0, -6)
+    f:Hide()
+    f:SetScript("OnUpdate", function(self, dt) CD:Animate(self, dt) end)
+    self.frame = f
+    return f
+end
+
+-- Fade in, hold, fade out; the ready pulse also grows a little.
+function CD:Animate(f, dt)
+    f.t = (f.t or 0) + dt
+    local total = f.total or PULSE_TIME
+    local p = f.t / total
+    if p >= 1 then f:Hide(); return end
+    local alpha = p < 0.15 and p / 0.15 or (p > 0.7 and (1 - p) / 0.3 or 1)
+    f:SetAlpha(alpha)
+    if f.mode == "ready" then f:SetScale(1 + 0.35 * p) else f:SetScale(1) end
+    if f.mode == "notready" and f.until_ then
+        local left = f.until_ - GetTime()
+        f.time:SetText(left > 0 and (left >= 10 and string.format("%d", left + 0.5) or string.format("%.1f", left)) or "")
+    end
+end
+
+function CD:Show(mode, icon, name, start, duration, plain)
+    if not ns.db.cooldowns.on then return end
+    local f = self:Frame()
+    f.mode, f.t = mode, 0
+    f.total = mode == "ready" and PULSE_TIME or NOTREADY_TIME
+    f.icon:SetTexture(icon or 134400)
+    f.icon:SetDesaturated(mode == "notready")
+    f.label:SetText(mode == "ready" and ((name or "") .. " |cff3fe066ready|r") or (name or ""))
+    f.until_ = nil
+    f.time:SetText("")
+    if f.cd.SetHideCountdownNumbers then f.cd:SetHideCountdownNumbers(plain ~= false) end
+    if mode == "notready" and start then
+        pcall(f.cd.SetCooldown, f.cd, start, duration) -- hidden numbers are fine here: the sweep draws them
+        if plain then f.until_ = start + duration end
+    else
+        pcall(f.cd.SetCooldown, f.cd, 0, 0)
+    end
+    f:SetAlpha(0)
+    f:Show()
+    self.lastShown = { mode = mode, name = name, icon = icon }
+end
+
+------------------------------------------------------------------ watching cooldowns
+-- Remember when each real cooldown (not the global one) ends; pulse when it does.
+function CD:Scan()
+    if not ns.db.cooldowns.on then return end
+    local now = GetTime()
+    for slot = 1, SCAN_SLOTS do
+        local key, icon, name = SlotInfo(slot)
+        if key then
+            local start, duration, plain = SlotCooldown(slot)
+            if plain and type(duration) == "number" and duration > GCD and start > 0 then
+                local done = start + duration
+                if not self.ends[key] or math.abs(self.ends[key] - done) > 0.5 then
+                    self.ends[key], self.icons[key], self.names[key] = done, icon, name
+                end
+            elseif plain and type(duration) == "number" and duration <= GCD and self.ends[key] and self.ends[key] - now > 0.3 then
+                self.ends[key] = nil -- reset early (a proc, a talent): no pulse needed
+            end
+        end
+    end
+end
+
+function CD:Tick()
+    local now = GetTime()
+    for key, done in pairs(self.ends) do
+        if now >= done then
+            self.ends[key] = nil
+            self:Show("ready", self.icons[key], self.names[key])
+        end
+    end
+end
+
+-- You pressed an action: if it's on a real cooldown, say how long is left.
+function CD:OnUse(slot)
+    if not ns.db.cooldowns.on or type(slot) ~= "number" then return end
+    local key, icon, name = SlotInfo(slot)
+    if not key then return end
+    local start, duration, plain = SlotCooldown(slot)
+    if start == nil then return end
+    if plain then
+        if type(duration) ~= "number" or duration <= GCD or start <= 0 then return end
+        if start + duration - GetTime() <= 0.2 then return end
+    end
+    -- Hidden numbers: can't tell the global cooldown apart, so only react to the game's own
+    -- "not ready" error (see Enable).
+    if not plain and not self.notReadyError then return end
+    self:Show("notready", icon, name, start, duration, plain)
+end
+
+function CD:Toggle()
+    ns.db.cooldowns.on = not ns.db.cooldowns.on
+    ns.Print("Cooldown alerts %s.", ns.OnOff(ns.db.cooldowns.on))
+end
+
+-- /cql cooldowns test: show both pop-ups so you can see them.
+function CD:Test()
+    local was = ns.db.cooldowns.on
+    ns.db.cooldowns.on = true
+    self:Show("ready", 135932, "Example spell")
+    C_Timer.After(1.2, function()
+        CD:Show("notready", 135932, "Example spell", GetTime(), 12, true)
+        ns.db.cooldowns.on = was
+    end)
+end
+
+function CD:Enable()
+    -- Pressing an action: hook the game's action call (both clicks and key bindings go through it).
+    if UseAction then hooksecurefunc("UseAction", function(slot) CD:OnUse(slot) end) end
+    local f = CreateFrame("Frame")
+    for _, e in ipairs({ "SPELL_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN",
+        "ACTIONBAR_SLOT_CHANGED", "PLAYER_ENTERING_WORLD", "UI_ERROR_MESSAGE" }) do
+        pcall(f.RegisterEvent, f, e)
+    end
+    f:SetScript("OnEvent", function(_, event, a, b)
+        if event == "UI_ERROR_MESSAGE" then
+            -- "Spell is not ready yet" / "Item is not ready yet" right after a press.
+            local msg = type(b) == "string" and b or (type(a) == "string" and a) or nil
+            if msg and not IsSecret(msg) and (msg == SPELL_FAILED_NOT_READY or msg == ERR_ITEM_COOLDOWN
+                or msg == ERR_ABILITY_COOLDOWN or msg == ERR_SPELL_COOLDOWN) then
+                CD.notReadyError = GetTime()
+            end
+            return
+        end
+        CD:Scan()
+    end)
+    local elapsed = 0
+    f:SetScript("OnUpdate", function(_, dt)
+        elapsed = elapsed + dt
+        if elapsed < 0.1 then return end
+        elapsed = 0
+        if CD.notReadyError and GetTime() - CD.notReadyError > 0.5 then CD.notReadyError = nil end
+        CD:Tick()
+    end)
+    self:Scan()
+end
