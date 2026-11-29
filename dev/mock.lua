@@ -325,3 +325,6 @@ function UseAction(slot) end
 SPELL_FAILED_NOT_READY = "Spell is not ready yet."
 BASECD = {} -- [spellID] = milliseconds (GetSpellBaseCooldown)
 function GetSpellBaseCooldown(id) return BASECD[id] or 0, 1500 end
+PET_ACTIONS = {} -- [index] = { name, texture, spellID }
+function GetPetActionInfo(i) local a = PET_ACTIONS[i]; if a then return a[1], a[2], false, false, false, false, a[3] end end
+function CastPetAction(i) end

@@ -14,6 +14,8 @@ local CD = { ends = {}, icons = {}, names = {}, starts = {}, durs = {} }
 ns.Cooldowns = CD
 
 local GCD = 1.6          -- anything this short is the global cooldown
+local PRESS_BARS = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton", "MultiBarRightButton",
+    "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button" }
 local SCAN_SLOTS = 180   -- action slots to watch (every bar, pages and stances)
 local PULSE_TIME = 0.9   -- seconds the ready pulse is on screen
 local NOTREADY_TIME = 1.4
@@ -292,9 +294,15 @@ end
 
 -- You pressed an action: if it's on a real cooldown, say how long is left.
 function CD:OnUse(slot)
-    if not ns.db.cooldowns.on or type(slot) ~= "number" then return end
+    if not ns.db.cooldowns.on or type(slot) ~= "number" or IsSecret(slot) then return end
+    local now = GetTime()
+    if self.lastSlot == slot and now - (self.lastSlotTime or 0) < 0.15 then return end
+    self.lastSlot, self.lastSlotTime = slot, now
+    self.presses = (self.presses or 0) + 1
     local key, icon, name = SlotInfo(slot)
     if not key then return end
+    local kind, id = key:match("^(%a+):(%d+)$")
+    self:Press(kind, tonumber(id), icon, name)
     local start, duration, plain = SlotCooldown(slot)
     if start == nil then return end
     -- Hidden numbers but our own timer from the cast knows: use that.
@@ -348,19 +356,63 @@ function CD:BaseCooldown(id)
     return ms / 1000
 end
 
-function CD:OnCast(unit, spellID)
-    if not ns.db.cooldowns.on or (unit ~= "player" and unit ~= "pet") then return end
-    if type(spellID) ~= "number" or IsSecret(spellID) then return end
+-- Start (or restart) our own timer for a spell from its normal cooldown length.
+function CD:StartTimer(spellID, icon, name)
+    if type(spellID) ~= "number" or IsSecret(spellID) then return false end
     local base = self:BaseCooldown(spellID)
-    self.lastCast = { id = spellID, base = base }
-    if not base or base <= GCD then return end
+    self.lastTimer = { id = spellID, base = base }
+    if not base or base <= GCD then return false end
     local key, now = "spell:" .. spellID, GetTime()
     -- Already timed from plain numbers for this same cast: keep that.
-    if self.ends[key] and self.ends[key] > now + base - 1 and self.plainKeys[key] then return end
+    if self.ends[key] and self.ends[key] > now + base - 1 and self.plainKeys[key] then return true end
     self.ends[key], self.starts[key], self.durs[key] = now + base, now, base
-    self.icons[key] = self.icons[key] or SpellIcon(spellID)
-    self.names[key] = self.names[key] or SpellName(spellID)
+    self.icons[key] = icon or self.icons[key] or SpellIcon(spellID)
+    self.names[key] = name or self.names[key] or SpellName(spellID)
     self.plainKeys[key] = nil
+    return true
+end
+
+-- A spell ID from a cast GUID ("Cast-3-0000-0000-0000-3044-0000000000"), when the ID itself is hidden.
+local function FromGUID(guid)
+    if type(guid) ~= "string" or IsSecret(guid) then return nil end
+    return tonumber(guid:match("^Cast%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
+end
+
+-- The game says you (or your pet) cast something. Use its spell ID if it's readable; otherwise
+-- the cast GUID; otherwise the button pressed a moment ago.
+function CD:OnCast(unit, castGUID, spellID)
+    self.castEvents = (self.castEvents or 0) + 1
+    self.lastCastArgs = { unit = IsSecret(unit) and "<hidden>" or tostring(unit),
+        guid = IsSecret(castGUID) and "<hidden>" or (castGUID and "readable" or "nil"),
+        id = IsSecret(spellID) and "<hidden>" or tostring(spellID) }
+    if not ns.db.cooldowns.on then return end
+    local hiddenUnit = IsSecret(unit)
+    if not hiddenUnit and unit ~= "player" and unit ~= "pet" then return end
+    local id = (type(spellID) == "number" and not IsSecret(spellID)) and spellID or FromGUID(castGUID)
+    local now = GetTime()
+    local press = (unit == "pet") and self.lastPetPress or self.lastPress
+    if hiddenUnit and not id then press = self.lastPress end
+    if not id and press and not press.started and now - press.time < 1.5 then id = press.id end -- each press counts once (Auto Shot fires all the time)
+    if id and self:StartTimer(id) then
+        if press and press.id == id then press.started = true end
+    end
+end
+
+-- You pressed a spell on your bars (or your pet's bar): remember it, and if the game never says
+-- you cast it (it may hide that too) start the timer anyway, unless an error came back
+-- ("not ready", "out of range"...).
+function CD:Press(kind, id, icon, name, pet)
+    if not ns.db.cooldowns.on or kind ~= "spell" or type(id) ~= "number" then return end
+    local now = GetTime()
+    local press = { id = id, icon = icon, name = name, time = now }
+    if pet then self.lastPetPress = press else self.lastPress = press end
+    local castsBefore = self.castEvents or 0
+    C_Timer.After(0.35, function()
+        if press.started then return end
+        if (self.castEvents or 0) > castsBefore then return end -- the cast event came; it handled it
+        if self.lastError and self.lastError >= now then return end -- the game said no
+        if self:StartTimer(id, icon, name) then press.started = true end
+    end)
 end
 
 -- /cql cooldowns debug: what the game reports for your bars and your last cast, saved for fixing.
@@ -383,7 +435,10 @@ function CD:Debug()
             end
         end
     end
-    if self.lastCast then Add("last cast: spell %s, base cooldown %s", tostring(self.lastCast.id), tostring(self.lastCast.base)) end
+    Add("presses seen: %d, cast events seen: %d", self.presses or 0, self.castEvents or 0)
+    if self.lastCastArgs then Add("last cast event: unit=%s guid=%s spellID=%s", self.lastCastArgs.unit, self.lastCastArgs.guid, self.lastCastArgs.id) end
+    if self.lastPress then Add("last press: spell %s, %.1f s ago", tostring(self.lastPress.id), GetTime() - self.lastPress.time) end
+    if self.lastTimer then Add("last timer: spell %s, normal cooldown %s s", tostring(self.lastTimer.id), tostring(self.lastTimer.base)) end
     local n = 0
     for _ in pairs(self.ends) do n = n + 1 end
     Add("timers running: %d", n)
@@ -396,6 +451,34 @@ function CD:Enable()
     self.plainKeys = {}
     -- Pressing an action: hook the game's action call (both clicks and key bindings go through it).
     if UseAction then hooksecurefunc("UseAction", function(slot) CD:OnUse(slot) end) end
+    -- Newer clients may not go through UseAction, so watch the buttons themselves too.
+    for _, bar in ipairs(PRESS_BARS) do
+        for i = 1, 12 do
+            local b = _G[bar .. i]
+            if b and b.HookScript then
+                b:HookScript("OnClick", function(self)
+                    local slot = rawget(self, "action") or (self.GetAttribute and self:GetAttribute("action"))
+                    if type(slot) == "number" then CD:OnUse(slot) end
+                end)
+            end
+        end
+    end
+    -- The pet bar.
+    if CastPetAction then
+        hooksecurefunc("CastPetAction", function(index)
+            if not GetPetActionInfo then return end
+            local r = { pcall(GetPetActionInfo, index) }
+            if not r[1] then return end
+            local name, tex, id = r[2], nil, nil
+            for i = 3, #r do
+                local v = r[i]
+                if not tex and (type(v) == "string" or type(v) == "number") and i <= 4 and not IsSecret(v) then tex = v end
+                if type(v) == "number" and not IsSecret(v) and v > 100 and i >= 7 then id = v end
+            end
+            CD.presses = (CD.presses or 0) + 1
+            if id then CD:Press("spell", id, tex, name, true) end
+        end)
+    end
     local f = CreateFrame("Frame")
     for _, e in ipairs({ "SPELL_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN",
         "ACTIONBAR_SLOT_CHANGED", "PLAYER_ENTERING_WORLD", "UI_ERROR_MESSAGE", "UNIT_SPELLCAST_SUCCEEDED" }) do
@@ -403,10 +486,11 @@ function CD:Enable()
     end
     f:SetScript("OnEvent", function(_, event, a, b, c)
         if event == "UNIT_SPELLCAST_SUCCEEDED" then
-            CD:OnCast(a, c)
+            CD:OnCast(a, b, c)
             return
         end
         if event == "UI_ERROR_MESSAGE" then
+            CD.lastError = GetTime() -- any error right after a press means it didn't go off
             -- "Spell is not ready yet" / "Item is not ready yet" right after a press.
             local msg = type(b) == "string" and b or (type(a) == "string" and a) or nil
             if msg and not IsSecret(msg) and (msg == SPELL_FAILED_NOT_READY or msg == ERR_ITEM_COOLDOWN

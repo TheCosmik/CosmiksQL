@@ -1137,7 +1137,7 @@ Fire("SPELL_UPDATE_COOLDOWN")
 check(not CDm.ends["spell:133"], "hidden cooldown numbers aren't used for the ready pulse")
 CDm.lastShown = nil; UseAction(1)
 check(CDm.lastShown == nil, "hidden numbers and no 'not ready' error: no pop-up (could be the global cooldown)")
-Fire("UI_ERROR_MESSAGE", 0, SPELL_FAILED_NOT_READY); UseAction(1)
+NOW = NOW + 0.2; Fire("UI_ERROR_MESSAGE", 0, SPELL_FAILED_NOT_READY); UseAction(1)
 check(CDm.lastShown and CDm.lastShown.mode == "notready" and rawget(CosmiksQLCooldown, "until_") == nil,
     "with the game's 'not ready' error it pops up and lets the game's sweep show the time")
 issecretvalue = oldSecret; ACTION_CD = {}; CDm.notReadyError = nil
@@ -1198,6 +1198,32 @@ check(not CDm.ends["spell:3044"] and CDm.barCount == 1 and CDm.lastShown and CDm
     "...until it's ready: then it leaves the row and pulses")
 NOW = NOW + 5; CdTick()
 check(CDm.barCount == 0, "the pet's goes when its 10 seconds are up")
+-- What WoW Forever actually does: the cast event's spell ID is hidden too. The button you pressed tells us.
+wipe(CDm.ends)
+ACTION_CD = { [2] = { H2(NOW), H2(6) } }
+NOW = NOW + 1; UseAction(2)
+Fire("UNIT_SPELLCAST_SUCCEEDED", "player", H2("Cast-1"), H2(3044)); CdTick()
+check(CDm.ends["spell:3044"] and math.abs(CDm.ends["spell:3044"] - (NOW + 6)) < 0.01,
+    "hidden spell ID in the cast event: the timer starts from the button you pressed")
+local firstEnd = CDm.ends["spell:3044"]
+NOW = NOW + 0.5; Fire("UNIT_SPELLCAST_SUCCEEDED", "player", H2("Cast-2"), H2(75)) -- Auto Shot, firing away
+check(CDm.ends["spell:3044"] == firstEnd, "...and Auto Shot firing afterwards doesn't restart it")
+-- No cast events at all: the press starts it, unless the game answers with an error.
+wipe(CDm.ends); CDm.castEvents = 0; TIMERS = {}
+NOW = NOW + 1; UseAction(2); RunTimers()
+check(CDm.ends["spell:3044"], "no cast event at all: the press itself starts the timer a moment later")
+wipe(CDm.ends); TIMERS = {}
+NOW = NOW + 1; UseAction(2); Fire("UI_ERROR_MESSAGE", 0, "Out of range."); RunTimers()
+check(not CDm.ends["spell:3044"], "...but not when the game says no (out of range, not ready)")
+-- The pet bar.
+PET_ACTIONS[4] = { "Dash", 132120, 23099 }; BASECD[23099] = 30000
+wipe(CDm.ends); TIMERS = {}
+NOW = NOW + 1; CastPetAction(4); RunTimers()
+check(CDm.ends["spell:23099"] and math.abs(CDm.ends["spell:23099"] - (NOW + 30)) < 0.01, "pressing a pet ability times it too")
+PET_ACTIONS = {}
+SlashCmdList.COSMIKSQL("cooldowns debug")
+check(table.concat(ns.db.cooldownDebug, "\n"):find("presses seen") and table.concat(ns.db.cooldownDebug, "\n"):find("last cast event"),
+    "the debug report now says what the cast events and presses looked like")
 issecretvalue = oldSec; BASECD = {}; ACTIONS, ACTION_CD = {}, {}; wipe(CDm.ends); CdTick()
 PRINTED = {}; SlashCmdList.COSMIKSQL("cooldowns debug")
 check(ns.db.cooldownDebug and #ns.db.cooldownDebug > 1, "/cql cooldowns debug saves what the game reports")
