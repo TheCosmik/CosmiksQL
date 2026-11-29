@@ -1020,7 +1020,7 @@ ns.db.errors = nil
 SlashCmdList.COSMIKSQL("skin")
 check(ns.db.skin and Sk.buttons[ActionButton1] and Sk.buttons[ActionButton12] and Sk.buttons[MultiBarBottomLeftButton7],
     "/cql skin reskins the action buttons on every bar it finds")
-check(ActionButton1.NormalTexture.alpha == 0 and ActionButton1.SlotBackground.alpha == 0 and ActionButton1.cqlEdge and ActionButton1.cqlBg,
+check(ActionButton1.NormalTexture.alpha == 0 and ActionButton1.SlotBackground.alpha == 0 and rawget(ActionButton1, "cqlEdge") and rawget(ActionButton1, "cqlBg"),
     "buttons lose the round slot art and get the flat dark square with a thin edge")
 check(MainMenuBarLeftEndCap.alpha == 0 and MainMenuBarRightEndCap.alpha == 0, "the bar end caps (gryphons) are hidden")
 check(Sk.strips.ActionButton and Sk.strips.MultiBarBottomLeftButton, "a dark strip goes behind each bar")
@@ -1055,14 +1055,52 @@ check(Sk.buttons[MainMenuBarBackpackButton] and Sk.buttons[CharacterBag0Slot] an
 CharacterBag0Slot:SetNormalAtlas("bag-border")
 check(CharacterBag0Slot.NormalTexture.alpha == 0 and CharacterBag0Slot.icon.removed[CharacterBag0Slot.CircleMask],
     "bag slots stay flat when the game puts their art back, and lose the round cutout")
-check(Sk.buttons[micro] and micro.cqlEdge and micro.cqlBg, "menu buttons get the dark square and edge (their icons stay)")
-check(Sk.trackerPanel and ObjectiveTrackerFrame.Header.Text.color and ObjectiveTrackerFrame.Header.Text.color[2] > 0.8,
-    "the quest tracker gets a dark panel and green headers")
+check(Sk.buttons[micro] and rawget(micro, "cqlEdge") and rawget(micro, "cqlBg"), "menu buttons get the dark square and edge (their icons stay)")
+check(not Sk.trackerPanel, "the quest tracker keeps the game's own look")
 ObjectiveTrackerFrame = savedTracker
+-- Nameplates: flat bar, Blizzard's frame hidden, a bigger click area (size kept to put back).
+local PLATE_SIZES = { friendly = { 110, 45 }, enemy = { 110, 45 } }
+C_NamePlate.GetNamePlateFriendlySize = function() return PLATE_SIZES.friendly[1], PLATE_SIZES.friendly[2] end
+C_NamePlate.GetNamePlateEnemySize = function() return PLATE_SIZES.enemy[1], PLATE_SIZES.enemy[2] end
+C_NamePlate.SetNamePlateFriendlySize = function(w, h) PLATE_SIZES.friendly = { w, h } end
+C_NamePlate.SetNamePlateEnemySize = function(w, h) PLATE_SIZES.enemy = { w, h } end
+local np = CreateFrame("Frame")
+np.UnitFrame = CreateFrame("Frame")
+np.UnitFrame.healthBar = CreateFrame("Frame")
+np.UnitFrame.healthBar.border = CreateFrame("Frame")
+np.UnitFrame.healthBar.SetStatusBarTexture = function(self, t) self.barTexture = t end
+PLATES.nameplate9, GUIDS.nameplate9 = np, "Player-1-0000JACK"
+UnitIsFriend = function() return true end
+ns.db.plateSizeOrig = nil
+Sk:Apply()
+Fire("NAME_PLATE_UNIT_ADDED", "nameplate9")
+local hbar = np.UnitFrame.healthBar
+check(hbar.barTexture == "Interface\\Buttons\\WHITE8X8" and hbar.border.alpha == 0 and rawget(hbar, "cqlEdge") and rawget(hbar, "cqlBg"),
+    "nameplates: flat health bar, Blizzard's frame hidden, our thin edge")
+check(PLATE_SIZES.friendly[1] > 110 and PLATE_SIZES.friendly[2] > 45 and PLATE_SIZES.enemy[2] > 45,
+    "nameplates: a bigger area to click on")
+local grown = PLATE_SIZES.friendly[2]
+Sk:Apply()
+check(PLATE_SIZES.friendly[2] == grown, "...made bigger only once")
+PLATES.nameplate9, GUIDS.nameplate9, UnitIsFriend = nil, nil, nil
+-- Chat: a dark panel behind each window, Blizzard's background and tab art hidden, the selected tab green.
+ChatFrame1, ChatFrame1Background, ChatFrame1TabLeft = CreateFrame("Frame"), CreateFrame("Frame"), CreateFrame("Frame")
+ChatFrame1Tab = CreateFrame("Button"); ChatFrame1Tab.Text = FS("General")
+ChatFrame1EditBox = CreateFrame("EditBox"); ChatFrame1EditBoxLeft = CreateFrame("Frame")
+ChatFrame2, ChatFrame2Tab = CreateFrame("Frame"), CreateFrame("Button"); ChatFrame2Tab.Text = FS("Combat Log")
+SELECTED_CHAT_FRAME = ChatFrame1
+Sk:Apply()
+check(Sk.strips.chat1 and Sk.strips.chat2 and ChatFrame1Background.alpha == 0 and ChatFrame1TabLeft.alpha == 0,
+    "chat: a dark panel behind each window, Blizzard's background and tab art hidden")
+check(ChatFrame1Tab.Text.color[2] > 0.8 and ChatFrame1Tab.Text.color[1] < 0.3 and ChatFrame2Tab.Text.color[1] > 0.8,
+    "chat: the selected tab's name is green, the others white")
+check(ChatFrame1EditBoxLeft.alpha == 0 and rawget(ChatFrame1EditBox, "cqlBox"), "chat: the typing box gets the dark green-edged look")
+ChatFrame1, ChatFrame2, SELECTED_CHAT_FRAME = nil, nil, nil
 PRINTED = {}; SlashCmdList.COSMIKSQL("skin debug")
 check(ns.db.skinDebug and table.concat(ns.db.skinDebug, "\n"):find("ActionButton x12"), "/cql skin debug lists what it found")
 PRINTED = {}; SlashCmdList.COSMIKSQL("skin")
 check(not ns.db.skin and PRINTED[1]:find("/reload"), "turning it off says a /reload brings the default look back")
+check(PLATE_SIZES.friendly[1] == 110 and PLATE_SIZES.friendly[2] == 45 and ns.db.plateSizeOrig == nil, "turning it off puts the nameplate click size back right away")
 
 ------------------------------------------------------------------ cooldown alerts
 local CDm = ns.Cooldowns

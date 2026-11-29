@@ -1,7 +1,7 @@
 -- UI skin (off by default; Options > Display, or /cql skin): the game's own layout, in the
 -- CosmiksQL look. Round 1: action bars (flat square buttons with a thin dark edge that lights up
 -- green on hover, the bar art and end caps hidden, a dark strip behind each bar), bag slots and
--- the menu buttons, a dark panel behind the quest tracker with green headers, and tooltips
+-- the menu buttons, nameplates (flat health bars, a bigger click area), chat windows, and tooltips
 -- (near-black with a green edge).
 --
 -- Only how things look changes; nothing is moved. The skin is applied outside combat (action
@@ -80,12 +80,12 @@ local function SkinButton(b, name)
     HideTexture(_G[name .. "NormalTexture"])
     HideTexture(_G[name .. "FloatingBG"])
     -- A dark square behind the icon and a thin edge around it.
-    if not b.cqlBg then
+    if not rawget(b, "cqlBg") then
         b.cqlBg = b:CreateTexture(nil, "BACKGROUND", nil, -8)
         b.cqlBg:SetAllPoints()
         b.cqlBg:SetColorTexture(ns.UI.BG[1], ns.UI.BG[2], ns.UI.BG[3], 0.9)
     end
-    b.cqlEdge = b.cqlEdge or Edge(b, 1)
+    if not rawget(b, "cqlEdge") then b.cqlEdge = Edge(b, 1) end
     -- Hover, pressed and active states in the flat style.
     local hl = b.GetHighlightTexture and b:GetHighlightTexture()
     if hl then pcall(hl.SetColorTexture, hl, 1, 1, 1, 0.12) end
@@ -173,7 +173,7 @@ local TOOLTIPS = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "Shoppin
 local function SkinTooltip(tt)
     if not tt then return end
     -- Our backdrop sits just below the tooltip's own text.
-    if type(tt.cqlBack) ~= "table" then
+    if not rawget(tt, "cqlBack") then
         local back = CreateFrame("Frame", nil, tt, TEMPLATE)
         back:SetAllPoints()
         ns.UI.Skin(back, 0.94)
@@ -259,50 +259,202 @@ function K:SkinMicro()
     end
 end
 
------------------------------------------------------------------- quest tracker
--- A dark green-edged panel behind the tracker and green headers. The tracker's own blocks are
--- left alone: rebuilding them is a known way to break quest item buttons in combat.
-local TRACKERS = { "ObjectiveTrackerFrame", "QuestWatchFrame", "WatchFrame" }
+------------------------------------------------------------------ nameplates
+-- The names and health bars over heads: a flat health bar with a thin edge (green for friends,
+-- dark for enemies), Blizzard's thick frame and level box art hidden, and a bigger clickable
+-- area so they're easier to click. Nameplates the game protects (friendly ones in dungeons) are
+-- skipped. The quest tracker is deliberately left in the game's own style.
+local PLATE_GROW_W, PLATE_GROW_H = 1.25, 1.6 -- how much bigger the clickable area gets
 
-local function GreenText(fs) if fs and fs.SetTextColor then pcall(fs.SetTextColor, fs, G()[1], G()[2], G()[3]) end end
+local function PlateParts(plate)
+    local uf = plate and (plate.UnitFrame or plate.unitFrame)
+    if type(uf) ~= "table" then return nil end
+    local hb = uf.healthBar or uf.HealthBar or (type(uf.HealthBarsContainer) == "table" and uf.HealthBarsContainer.healthBar)
+    return uf, hb
+end
 
-function K:SkinTracker()
-    for _, name in ipairs(TRACKERS) do
-        local t = _G[name]
-        if t and t.GetRegions and not self.trackerPanel then
-            local p = CreateFrame("Frame", nil, UIParent, TEMPLATE)
-            p:SetFrameStrata("BACKGROUND")
-            p:SetPoint("TOPLEFT", t, "TOPLEFT", -8, 6)
-            p:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 6, -6)
-            ns.UI.Skin(p, 0.55)
-            if p.SetBackdropBorderColor then p:SetBackdropBorderColor(G()[1], G()[2], G()[3], 0.4) end
-            -- Follow the tracker: hidden when it's hidden or empty.
-            p:SetScript("OnUpdate", function(self)
-                local shown = t:IsVisible() and (t:GetHeight() or 0) > 20
-                if shown ~= self.wasShown then self.wasShown = shown; self:SetAlpha(shown and 1 or 0) end
-            end)
-            self.trackerPanel = p
-            Note("tracker", name)
+function K:SkinPlate(unit)
+    if not (ns.db.skin and C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
+    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+    if not ok or not plate then return end -- a nameplate addons may not touch
+    local uf, hb = PlateParts(plate)
+    if type(hb) ~= "table" or not hb.SetStatusBarTexture then return end
+    pcall(hb.SetStatusBarTexture, hb, FLAT)
+    -- Blizzard's frame around the bar (a texture, or a frame of textures), and its level box.
+    for _, key in ipairs({ "border", "Border", "bgTexture" }) do
+        local b = hb[key]
+        if type(b) == "table" then
+            HideTexture(b)
+            if b.GetRegions then for _, r in ipairs({ b:GetRegions() }) do HideTexture(r) end end
         end
-        if t and self.trackerPanel and not self.trackerNoted then Note("tracker", name); self.trackerNoted = true end
-        if t then
-            -- Headers ("All Objectives", "Quests"): green text, Blizzard's header art hidden.
-            for _, h in ipairs({ t.Header, t.HeaderMenu, t.QuestHeader, t.HeaderText }) do
-                if type(h) == "table" then
-                    GreenText(h.Text)
-                    if h.GetObjectType and h:GetObjectType() == "FontString" then GreenText(h) end
-                    HideTexture(h.Background)
-                end
-            end
-            for _, m in ipairs(t.modules or t.MODULES or {}) do
-                if type(m) == "table" and type(m.Header) == "table" then GreenText(m.Header.Text); HideTexture(m.Header.Background) end
+    end
+    for _, key in ipairs({ "LevelFrame", "levelFrame" }) do
+        local lf = uf[key]
+        if type(lf) == "table" and lf.GetRegions then
+            for _, r in ipairs({ lf:GetRegions() }) do
+                if r.GetObjectType and r:GetObjectType() == "Texture" then HideTexture(r) end
             end
         end
     end
-    for _, name in ipairs({ "QuestObjectiveTracker", "ScenarioObjectiveTracker", "AchievementObjectiveTracker",
-        "CampaignQuestObjectiveTracker", "BonusObjectiveTracker", "WorldQuestObjectiveTracker" }) do
-        local m = _G[name]
-        if type(m) == "table" and type(m.Header) == "table" then GreenText(m.Header.Text); HideTexture(m.Header.Background) end
+    if not rawget(hb, "cqlBg") then
+        hb.cqlBg = hb:CreateTexture(nil, "BACKGROUND", nil, -8)
+        hb.cqlBg:SetPoint("TOPLEFT", -1, 1)
+        hb.cqlBg:SetPoint("BOTTOMRIGHT", 1, -1)
+        hb.cqlBg:SetColorTexture(0, 0, 0, 0.85)
+        hb.cqlEdge = Edge(hb, 1)
+        hb.cqlEdge:ClearAllPoints()
+        hb.cqlEdge:SetPoint("TOPLEFT", -1, 1)
+        hb.cqlEdge:SetPoint("BOTTOMRIGHT", 1, -1)
+    end
+    -- Friends get a green edge, everyone else a dark one.
+    local friend = false
+    local okF, f = pcall(UnitIsFriend, "player", unit)
+    if okF and f and not (issecretvalue and issecretvalue(f)) then friend = true end
+    if hb.cqlEdge.SetBackdropBorderColor then
+        if friend then hb.cqlEdge:SetBackdropBorderColor(G()[1], G()[2], G()[3], 0.8) else hb.cqlEdge:SetBackdropBorderColor(0, 0, 0, 1) end
+    end
+    local name = uf.name or uf.Name
+    if type(name) == "table" and name.SetShadowOffset then pcall(name.SetShadowOffset, name, 1, -1) end
+    self.platesSkinned = (self.platesSkinned or 0) + (rawget(hb, "cqlCounted") and 0 or 1)
+    hb.cqlCounted = true
+end
+
+-- A bigger clickable area for every nameplate (outside combat; the old sizes are kept to put back).
+function K:GrowPlates()
+    if not (C_NamePlate and C_NamePlate.SetNamePlateFriendlySize and C_NamePlate.GetNamePlateFriendlySize) then return end
+    if InCombatLockdown() then self.pending = true; return end
+    local db = ns.db
+    if db.plateSizeOrig then return end
+    local okF, fw, fh = pcall(C_NamePlate.GetNamePlateFriendlySize)
+    local okE, ew, eh = pcall(C_NamePlate.GetNamePlateEnemySize)
+    if not (okF and okE and type(fw) == "number" and type(ew) == "number") then return end
+    db.plateSizeOrig = { fw, fh, ew, eh }
+    pcall(C_NamePlate.SetNamePlateFriendlySize, fw * PLATE_GROW_W, fh * PLATE_GROW_H)
+    pcall(C_NamePlate.SetNamePlateEnemySize, ew * PLATE_GROW_W, eh * PLATE_GROW_H)
+    Note("nameplates", "click area made bigger")
+end
+
+function K:RestorePlates()
+    local o = ns.db.plateSizeOrig
+    if not o or not C_NamePlate or InCombatLockdown() then return end
+    pcall(C_NamePlate.SetNamePlateFriendlySize, o[1], o[2])
+    pcall(C_NamePlate.SetNamePlateEnemySize, o[3], o[4])
+    ns.db.plateSizeOrig = nil
+end
+
+function K:SkinPlates()
+    self:GrowPlates()
+    for i = 1, 40 do
+        local unit = "nameplate" .. i
+        if UnitExists(unit) then self:SkinPlate(unit) end
+    end
+    if self.platesSkinned and self.platesSkinned > 0 then Note("nameplates", self.platesSkinned .. " skinned so far") end
+end
+
+
+------------------------------------------------------------------ chat
+-- Each chat window gets a dark panel with a thin green edge behind it (our own frame, anchored
+-- to it); Blizzard's chat background, tab art and typing-box art are hidden; tab names are
+-- white (green when selected) and the typing box gets a dark green-edged box.
+local CHAT_BG = { "Background", "TopLeftTexture", "TopRightTexture", "BottomLeftTexture", "BottomRightTexture",
+    "TopTexture", "BottomTexture", "LeftTexture", "RightTexture" }
+local TAB_ART = { "Left", "Middle", "Right", "SelectedLeft", "SelectedMiddle", "SelectedRight",
+    "HighlightLeft", "HighlightMiddle", "HighlightRight", "ActiveLeft", "ActiveMiddle", "ActiveRight" }
+local EDIT_ART = { "Left", "Mid", "Right", "FocusLeft", "FocusMid", "FocusRight" }
+
+local function Panel(target, key, pad)
+    if K.strips[key] then return end
+    local p = CreateFrame("Frame", nil, UIParent, TEMPLATE)
+    p:SetFrameStrata("BACKGROUND")
+    p:SetPoint("TOPLEFT", target, "TOPLEFT", -(pad or 4), pad or 4)
+    p:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", pad or 4, -(pad or 4))
+    ns.UI.Skin(p, 0.55)
+    if p.SetBackdropBorderColor then p:SetBackdropBorderColor(G()[1], G()[2], G()[3], 0.45) end
+    -- Shown only while its chat window is (tabs that are docked and not selected are hidden).
+    p:SetScript("OnUpdate", function(self)
+        local shown = target:IsVisible()
+        if shown ~= self.wasShown then self.wasShown = shown; self:SetAlpha(shown and 1 or 0) end
+    end)
+    K.strips[key] = p
+end
+
+function K:SkinChat()
+    local n = 0
+    for i = 1, (NUM_CHAT_WINDOWS or 10) do
+        local name = "ChatFrame" .. i
+        local cf = _G[name]
+        if type(cf) == "table" and cf.GetObjectType then
+            n = n + 1
+            for _, part in ipairs(CHAT_BG) do HideTexture(_G[name .. part]) end
+            if cf.Background then HideTexture(cf.Background) end
+            Panel(cf, "chat" .. i, 5)
+            -- The tab: art hidden, the name in our colours.
+            local tab = _G[name .. "Tab"]
+            if type(tab) == "table" then
+                for _, part in ipairs(TAB_ART) do HideTexture(_G[name .. "Tab" .. part]); HideTexture(tab[part]) end
+                local text = tab.Text or _G[name .. "TabText"]
+                if type(text) == "table" and text.SetTextColor and not rawget(tab, "cqlHooked") then
+                    tab.cqlHooked = true
+                    local function Color()
+                        local selected = (SELECTED_CHAT_FRAME == cf) or (GeneralDockManager and FCFDock_GetSelectedWindow
+                            and FCFDock_GetSelectedWindow(GeneralDockManager) == cf)
+                        if selected then text:SetTextColor(G()[1], G()[2], G()[3]) else text:SetTextColor(0.85, 0.85, 0.85) end
+                    end
+                    Color()
+                    tab:HookScript("OnClick", Color)
+                    tab:HookScript("OnShow", Color)
+                end
+            end
+            -- The typing box.
+            local eb = _G[name .. "EditBox"]
+            if type(eb) == "table" and eb.GetObjectType then
+                for _, part in ipairs(EDIT_ART) do HideTexture(_G[name .. "EditBox" .. part]); HideTexture(eb[part]) end
+                if not rawget(eb, "cqlBox") then
+                    local box = CreateFrame("Frame", nil, eb, TEMPLATE)
+                    box:SetPoint("TOPLEFT", 2, -4)
+                    box:SetPoint("BOTTOMRIGHT", -2, 4)
+                    box:SetFrameLevel(math.max(0, (eb:GetFrameLevel() or 1) - 1))
+                    ns.UI.Skin(box, 0.85)
+                    eb.cqlBox = box
+                end
+            end
+        end
+    end
+    if n > 0 then Note("chat", n .. " windows") end
+    -- Chat windows fade their background and tab art back in on mouse-over; hide them again.
+    if not self.chatHooked then
+        self.chatHooked = true
+        local function Rehide(cf)
+            if type(cf) ~= "table" or not cf.GetName or not ns.db.skin then return end
+            local name = cf:GetName()
+            if not name then return end
+            for _, part in ipairs(CHAT_BG) do HideTexture(_G[name .. part]) end
+            for _, part in ipairs(TAB_ART) do HideTexture(_G[name .. "Tab" .. part]) end
+        end
+        for _, fn in ipairs({ "FCF_FadeInChatFrame", "FCF_FadeOutChatFrame", "FCF_SetWindowAlpha" }) do
+            if _G[fn] then hooksecurefunc(fn, function(cf) Rehide(cf); C_Timer.After(0.3, function() Rehide(cf) end) end) end
+        end
+        -- Switching tabs recolours their names; put ours back (green for the selected one).
+        if FCFTab_UpdateColors then
+            hooksecurefunc("FCFTab_UpdateColors", function(tab, selected)
+                if not ns.db.skin or type(tab) ~= "table" then return end
+                local text = tab.Text or (tab.GetName and tab:GetName() and _G[tab:GetName() .. "Text"])
+                if type(text) == "table" and text.SetTextColor then
+                    if selected then text:SetTextColor(G()[1], G()[2], G()[3]) else text:SetTextColor(0.85, 0.85, 0.85) end
+                end
+                local name = tab.GetName and tab:GetName()
+                if name then for _, part in ipairs(TAB_ART) do HideTexture(_G[name .. part]) end end
+            end)
+        end
+    end
+    -- The buttons beside the chat (menu, channels, social), like the menu buttons.
+    for _, bname in ipairs({ "ChatFrameMenuButton", "ChatFrameChannelButton", "QuickJoinToastButton",
+        "FriendsMicroButton", "ChatFrameToggleVoiceDeafenButton", "ChatFrameToggleVoiceMuteButton" }) do
+        local b = _G[bname]
+        if type(b) == "table" and b.CreateTexture and not K.buttons[b] then
+            K.buttons[b] = true
+            b.cqlEdge = Edge(b, 0.9)
+        end
     end
 end
 
@@ -312,14 +464,14 @@ function K:Apply()
     if InCombatLockdown() then self.pending = true; return end
     self.pending = false
     wipe(self.found)
-    self.trackerNoted = false
     local ok, err = pcall(function()
         self:SkinBars()
         self:HideArt()
         self:SkinTooltips()
         self:SkinBags()
         self:SkinMicro()
-        self:SkinTracker()
+        self:SkinPlates()
+        self:SkinChat()
     end)
     if not ok then ns:ReportError("UI skin", err) end
     self.applied = true
@@ -329,8 +481,9 @@ function K:Toggle()
     ns.db.skin = not ns.db.skin
     if ns.db.skin then
         self:Apply()
-        ns.Print("UI skin on: action bars, bags, menu buttons, the quest tracker and tooltips now use the CosmiksQL look.")
+        ns.Print("UI skin on: action bars, bags, menu buttons, nameplates, chat and tooltips now use the CosmiksQL look.")
     else
+        self:RestorePlates()
         ns.Print("UI skin off. Type /reload to bring back the game's default look.")
     end
 end
@@ -349,14 +502,16 @@ end
 function K:Enable()
     local f = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "UPDATE_MULTI_ACTIONBAR", "PET_BAR_UPDATE",
-        "UPDATE_SHAPESHIFT_FORMS" }) do
+        "UPDATE_SHAPESHIFT_FORMS", "NAME_PLATE_UNIT_ADDED" }) do
         pcall(f.RegisterEvent, f, e)
     end
-    f:SetScript("OnEvent", function(_, event)
+    f:SetScript("OnEvent", function(_, event, unit)
+        if event == "NAME_PLATE_UNIT_ADDED" then K:SkinPlate(unit); return end
         if event == "PLAYER_REGEN_ENABLED" and not K.pending then return end
         -- Some bars are built a moment after login.
         K:Apply()
         C_Timer.After(1, function() K:Apply() end)
     end)
+    if not ns.db.skin then self:RestorePlates() end -- turned off last session: put the click size back
     self:Apply()
 end
