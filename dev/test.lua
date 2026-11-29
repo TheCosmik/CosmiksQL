@@ -1109,7 +1109,7 @@ for _, f in ipairs(FRAMES) do if f.events.SPELL_UPDATE_COOLDOWN and f.events.UI_
 local function CdTick() cdFrame.scripts.OnUpdate(cdFrame, 0.2) end
 ACTIONS = { [1] = { "spell", 133, 135812 }, [2] = { "spell", 116, 135846 }, [3] = { "item", 6948, 134414 } }
 ACTION_CD = { [1] = { NOW, 8 }, [2] = { NOW, 1.5 } }
-Fire("SPELL_UPDATE_COOLDOWN")
+Fire("SPELL_UPDATE_COOLDOWN"); CdTick()
 check(CDm.ends["spell:133"] == NOW + 8 and not CDm.ends["spell:116"], "cooldowns: real cooldowns are watched, the global cooldown isn't")
 NOW = NOW + 2; CDm.lastShown = nil
 UseAction(1)
@@ -1123,7 +1123,7 @@ check(CDm.lastShown and CDm.lastShown.mode == "ready" and CDm.lastShown.icon == 
     "when the cooldown ends, its icon pulses in the middle of the screen (once)")
 CDm.lastShown = nil; CdTick()
 check(CDm.lastShown == nil, "...and only once")
-ACTION_CD[3] = { NOW, 30 }; Fire("BAG_UPDATE_COOLDOWN")
+ACTION_CD[3] = { NOW, 30 }; Fire("BAG_UPDATE_COOLDOWN"); CdTick()
 check(CDm.ends["item:6948"], "item cooldowns are watched too")
 ACTION_CD[3] = { 0, 0 }; Fire("BAG_UPDATE_COOLDOWN"); CDm.lastShown = nil; CdTick()
 check(not CDm.ends["item:6948"] and CDm.lastShown == nil, "a cooldown reset early (a proc) doesn't pulse")
@@ -1133,7 +1133,7 @@ local function H(v) return setmetatable({ v = v }, HID) end
 local oldSecret = issecretvalue
 issecretvalue = function(v) return getmetatable(v) == HID end
 ACTION_CD[1] = { H(NOW), H(8) }
-Fire("SPELL_UPDATE_COOLDOWN")
+Fire("SPELL_UPDATE_COOLDOWN"); CdTick()
 check(not CDm.ends["spell:133"], "hidden cooldown numbers aren't used for the ready pulse")
 CDm.lastShown = nil; UseAction(1)
 check(CDm.lastShown == nil, "hidden numbers and no 'not ready' error: no pop-up (could be the global cooldown)")

@@ -92,6 +92,37 @@ function ns:ToggleAutoQuests()
     self.Guide:UpdateToggles()
 end
 
+-- /cql perf: how much time CosmiksQL takes, from the game's own addon profiler where the client
+-- has one, plus its memory and your frame rate. Saved in CosmiksQLDB.perf too.
+function ns:Perf()
+    local out = {}
+    local function Add(fmt, ...) out[#out + 1] = string.format(fmt, ...) end
+    Add("Frame rate: %.0f fps", GetFramerate and GetFramerate() or 0)
+    local P, M = C_AddOnProfiler, Enum and Enum.AddOnProfilerMetric
+    if P and P.GetAddOnMetric and M then
+        local function Ms(metric) local ok, v = pcall(P.GetAddOnMetric, ADDON, metric); return ok and type(v) == "number" and v or nil end
+        local function All(metric) local ok, v = pcall(P.GetOverallMetric, metric); return ok and type(v) == "number" and v or nil end
+        local mine, all = Ms(M.RecentAverageTime), All and All(M.RecentAverageTime)
+        if mine then
+            Add("CosmiksQL: %.3f ms per frame lately%s", mine, all and all > 0 and string.format(" (%.0f%% of all addons together, %.3f ms)", mine / all * 100, all) or "")
+        end
+        local peak = Ms(M.PeakTime)
+        if peak then Add("CosmiksQL slowest frame: %.2f ms", peak) end
+    else
+        Add("This client has no addon profiler, so only memory is shown.")
+    end
+    if UpdateAddOnMemoryUsage and GetAddOnMemoryUsage then
+        pcall(UpdateAddOnMemoryUsage)
+        local ok, kb = pcall(GetAddOnMemoryUsage, ADDON)
+        if ok and type(kb) == "number" then Add("CosmiksQL memory: %.1f MB", kb / 1024) end
+    end
+    local plates = 0
+    for i = 1, 60 do if UnitExists("nameplate" .. i) then plates = plates + 1 end end
+    Add("Nameplates on screen: %d (Longer nameplate range is %s)", plates, self.db.farPlates and "on" or "off")
+    self.db.perf = out
+    for _, l in ipairs(out) do self.Print("%s", l) end
+end
+
 local function OnOff(on) return on and "|cff00ff00on|r" or "|cffff4040off|r" end
 ns.OnOff = OnOff
 
@@ -282,6 +313,7 @@ local HELP = {
     "/cql cooldowns - toggle the cooldown pop-ups (/cql cooldowns test shows an example)",
     "/cql cooldowns move - drag the cooldown pop-up and the cooldown row where you want them",
     "/cql cooldowns row - toggle the row of icons for everything on cooldown",
+    "/cql perf - how much time and memory CosmiksQL uses (for tracking down lag)",
     "/cql reveal - toggle showing unexplored parts of the world map (/cql reveal debug checks the map data)",
     "/cql flight - toggle the flight ETA bar",
     "/cql skin - toggle the CosmiksQL look for the game's action bars and tooltips (turning it off needs /reload)",
@@ -346,6 +378,8 @@ SlashCmdList.COSMIKSQL = function(input)
     elseif cmd == "cooldowns" or cmd == "cd" or cmd == "cooldown" then
         ns.Cooldowns:Toggle()
         ns.Guide:UpdateToggles()
+    elseif cmd == "perf" or cmd == "lag" or cmd == "cpu" then
+        ns:Perf()
     elseif cmd == "reveal" and arg == "debug" then
         ns.MapReveal:Debug()
     elseif cmd == "reveal" or cmd == "fog" then

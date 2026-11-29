@@ -501,7 +501,7 @@ function CD:Enable()
             end
             return
         end
-        CD:Scan()
+        CD.scanDue = true -- read the bars on the next tick (cooldown events can come many times a second)
     end)
     local elapsed = 0
     f:SetScript("OnUpdate", function(_, dt)
@@ -509,6 +509,7 @@ function CD:Enable()
         if elapsed < 0.1 then return end
         elapsed = 0
         if CD.notReadyError and GetTime() - CD.notReadyError > 0.5 then CD.notReadyError = nil end
+        if CD.scanDue then CD.scanDue = false; CD:Scan() end
         CD:Tick()
     end)
     self:Scan()

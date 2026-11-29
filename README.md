@@ -102,6 +102,7 @@ Elite, group, dungeon, profession and raid-attunement quests are left out. The r
 | `/cql item` | Turn the quest item button on or off |
 | `/cql mark` / `/cql mark star` / `/cql mark clear` | Show or hide the private marker bar / mark your target / remove all your markers |
 | `/cql trainer` / `/cql trainer off` | Point the arrow at your nearest class trainer / turn trainer reminders on or off |
+| `/cql perf` | How much time and memory CosmiksQL uses, from the game's addon profiler where available (for tracking down lag) |
 | `/cql log` | Show your recorded level progress (used to tune the route's level estimates) |
 | `/cql highlight` | Turn on or off coloring the current route quest green in the quest tracker on the right (on by default) |
 | `/cql focus` | Turn focus quests on or off (on by default) |
