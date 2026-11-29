@@ -1513,6 +1513,22 @@ Fire("AUCTION_HOUSE_CLOSED")
 check(not CosmiksQLAuction.shown, "closing the auction house hides the panel")
 SlashCmdList.COSMIKSQL("ah debug")
 check(ns.db.ahDebug and ns.db.ahDebug[1]:find("kind: classic"), "/cql ah debug says which auction house this client has")
+-- The price list, anywhere.
+check(AHm:Store().prices[2589].nm == "Item 2589", "scans save item names with the prices")
+SlashCmdList.COSMIKSQL("prices")
+local pl = CosmiksQLPrices
+check(pl and pl.shown, "/cql prices opens the price list anywhere")
+pl.box.text = "item 25"; AHm:RefreshList()
+check(pl.rows[1].shown and pl.rows[1].name.text:find("Item 2589") and pl.rows[1].price.text:find("just now"),
+    "search by name: the saved price and how old it is")
+pl.box.text = "nothing like this"; AHm:RefreshList()
+check(not pl.rows[1].shown and pl.hint.text:find("No saved price"), "no match: it says so")
+BAGS = { [0] = { [1] = { id = 2589, quality = 1, count = 15 }, [2] = { id = 2592, quality = 1, count = 1 } } }
+pl.box.text = ""; AHm:RefreshList()
+check(pl.rows[1].name.text:find("Item 2592") and pl.rows[2].name.text:find("x15") and pl.hint.text:find("Your bags"),
+    "with nothing typed it lists your bags with prices, most valuable first")
+BAGS = {}
+pl:Hide()
 -- The newer kind of auction house (C_AuctionHouse).
 local REPL = { { 4306, 20, 20000 }, { 4306, 1, 900 } } -- Silk x20 for 2g, x1 for 9s
 C_AuctionHouse = {

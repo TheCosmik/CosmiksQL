@@ -43,6 +43,7 @@ local KEYWORDS = {
     repair = "repair gear durability broken vendor gold money",
     share = "share location friends position privacy where",
     friendslist = "friends list add social party buddy",
+    pricelist = "price prices list lookup auction ah value bags worth search",
     ah = "auction house ah prices price scan sell buy gold value tooltip market auctionator",
 }
 
@@ -119,6 +120,8 @@ local function Tabs()
                 function() return db.autoSell end, function() ns.Repair:ToggleSell() end },
             { "ah", "Auction house prices", "Scan prices at the auction house; see them in item tooltips; get a selling price.",
                 function() return not ns.db.ah or ns.db.ah.on ~= false end, function() ns.Auction:Toggle() end },
+            { button = "Open price list", "Look up saved auction prices anywhere, or see what your bags are worth (/cql prices).",
+                function() ns.Auction:ToggleList() end, key = "pricelist" },
             { "repair", "Auto repair", "All your gear is repaired at vendors that repair. Hold Shift to skip once.",
                 function() return db.autoRepair end, function() ns.Repair:Toggle() end },
         } },

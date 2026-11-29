@@ -37,6 +37,13 @@ local function Ago(t)
 end
 AH.Ago = Ago
 
+-- An item's name, if the game has it cached.
+local function ItemName(id)
+    if C_Item and C_Item.GetItemNameByID then local ok, n = pcall(C_Item.GetItemNameByID, id); if ok and n then return n end end
+    if GetItemInfo then local ok, n = pcall(GetItemInfo, id); if ok and n then return n end end
+end
+AH.ItemName = ItemName
+
 ------------------------------------------------------------------ storage
 function AH:Key()
     local realm = (GetRealmName and GetRealmName()) or "?"
@@ -58,7 +65,8 @@ function AH:Merge(batch, full)
     local store = self:Store()
     local t = Now()
     for id, v in pairs(batch) do
-        store.prices[id] = { p = math.floor(v[1] + 0.5), n = v[2], t = t }
+        local old = store.prices[id]
+        store.prices[id] = { p = math.floor(v[1] + 0.5), n = v[2], t = t, nm = v[3] or (old and old.nm) or ItemName(id) }
     end
     if full then store.lastFull = t end
 end
@@ -69,12 +77,12 @@ function AH:Price(itemID)
     if e then return e.p, e.t, e.n end
 end
 
-local function Add(batch, id, buyout, count)
+local function Add(batch, id, buyout, count, name)
     if type(id) ~= "number" or type(buyout) ~= "number" or buyout <= 0 then return end
     count = (type(count) == "number" and count > 0) and count or 1
     local unit = buyout / count
     local b = batch[id]
-    if not b then batch[id] = { unit, count } return end
+    if not b then batch[id] = { unit, count, type(name) == "string" and name or nil } return end
     if unit < b[1] then b[1] = unit end
     b[2] = b[2] + count
 end
@@ -138,13 +146,13 @@ function AH:ScanStep()
     if not (s and s.total) then return end
     local last = math.min(s.total, s.i + CHUNK)
     for i = s.i + 1, last do
-        local ok, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID
+        local ok, name, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID
         if s.kind == "classic" then
-            ok, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(GetAuctionItemInfo, "list", i)
+            ok, name, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(GetAuctionItemInfo, "list", i)
         else
-            ok, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(C_AuctionHouse.GetReplicateItemInfo, i - 1)
+            ok, name, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(C_AuctionHouse.GetReplicateItemInfo, i - 1)
         end
-        if ok then Add(s.batch, itemID, buyout, count) end
+        if ok then Add(s.batch, itemID, buyout, count, name) end
     end
     s.i = last
     if s.i >= s.total then
@@ -165,8 +173,8 @@ function AH:OnClassicPage()
     if not ok or type(n) ~= "number" or n > 200 then return end -- a page is at most 50
     local batch = {}
     for i = 1, n do
-        local okI, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(GetAuctionItemInfo, "list", i)
-        if okI then Add(batch, itemID, buyout, count) end
+        local okI, name, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(GetAuctionItemInfo, "list", i)
+        if okI then Add(batch, itemID, buyout, count, name) end
     end
     self:Merge(batch)
     self:UpdateSell()
@@ -375,6 +383,141 @@ function AH:UpdateSell()
         f.sell:SetText("Put an item in the sell slot for a suggested price.")
         f.use:Hide()
     end
+end
+
+------------------------------------------------------------------ the price list (anywhere)
+-- /cql prices: search your saved prices by name, or (with nothing typed) see what's in your bags
+-- with prices, most valuable first.
+local LIST_ROWS = 12
+
+-- Saved prices whose item name contains the text: { { id, name, price, time, count? }, ... }.
+function AH:Find(text)
+    local store = self:Store()
+    local out = {}
+    local q = (text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    if q == "" then
+        -- Your bags, grouped by item.
+        local have = {}
+        for bag = 0, NUM_BAG_SLOTS or 4 do
+            local slots = (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerNumSlots(bag)) or 0
+            for slot = 1, slots do
+                local i = C_Container.GetContainerItemInfo(bag, slot)
+                if i and i.itemID then have[i.itemID] = (have[i.itemID] or 0) + (i.stackCount or 1) end
+            end
+        end
+        for id, n in pairs(have) do
+            local e = store.prices[id]
+            if e then out[#out + 1] = { id = id, name = e.nm or ItemName(id) or ("item " .. id), price = e.p, t = e.t, count = n } end
+        end
+        table.sort(out, function(a, b) return a.price * a.count > b.price * b.count end)
+        return out, true
+    end
+    for id, e in pairs(store.prices) do
+        local name = e.nm or ItemName(id)
+        if name and name:lower():find(q, 1, true) then
+            out[#out + 1] = { id = id, name = name, price = e.p, t = e.t }
+        end
+    end
+    -- Names that start with the text first, then alphabetical.
+    table.sort(out, function(a, b)
+        local as, bs = a.name:lower():sub(1, #q) == q, b.name:lower():sub(1, #q) == q
+        if as ~= bs then return as end
+        return a.name < b.name
+    end)
+    return out, false
+end
+
+function AH:ListWindow()
+    if self.list then return self.list end
+    local f = ns.UI.Panel("CosmiksQLPrices")
+    f:SetSize(380, 92 + LIST_ROWS * 20)
+    f:SetPoint("CENTER", 0, 60)
+    f:SetFrameStrata("DIALOG")
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title:SetPoint("TOPLEFT", 12, -8)
+    f.title:SetText(ns.UI.TITLE .. "  |cffaaaaaaAuction prices|r")
+    ns.UI.Close(f, function() f:Hide() end)
+    f.box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+    f.box:SetSize(350, 20)
+    f.box:SetPoint("TOPLEFT", 16, -32)
+    f.box:SetAutoFocus(true)
+    f.box:SetScript("OnTextChanged", function() AH:RefreshList() end)
+    f.box:SetScript("OnEscapePressed", function() f:Hide() end)
+    f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.hint:SetPoint("TOPLEFT", 12, -58)
+    f.hint:SetWidth(356)
+    f.hint:SetJustifyH("LEFT")
+    f.rows = {}
+    for i = 1, LIST_ROWS do
+        local r = CreateFrame("Button", nil, f)
+        r:SetSize(356, 20)
+        r:SetPoint("TOPLEFT", 12, -74 - (i - 1) * 20)
+        r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+        r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.name:SetPoint("LEFT", 4, 0)
+        r.name:SetWidth(170)
+        r.name:SetJustifyH("LEFT")
+        r.name:SetWordWrap(false)
+        r.price = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.price:SetPoint("RIGHT", -4, 0)
+        r.price:SetJustifyH("RIGHT")
+        -- Hover: the item's own tooltip (with our price line).
+        r:SetScript("OnEnter", function(self)
+            if self.id and GameTooltip.SetItemByID then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetItemByID(self.id)
+                GameTooltip:Show()
+            end
+        end)
+        r:SetScript("OnLeave", GameTooltip_Hide)
+        r:Hide()
+        f.rows[i] = r
+    end
+    if UISpecialFrames then table.insert(UISpecialFrames, "CosmiksQLPrices") end
+    f:Hide()
+    self.list = f
+    return f
+end
+
+function AH:RefreshList()
+    local f = self.list
+    if not f then return end
+    local results, bags = self:Find(f.box:GetText())
+    for i, r in ipairs(f.rows) do
+        local e = results[i]
+        r.id = e and e.id
+        if e then
+            r.name:SetText(e.name .. (e.count and ("  |cff888888x" .. e.count .. "|r") or ""))
+            local each = Money(e.price)
+            r.price:SetText((e.count and e.count > 1) and (Money(e.price * e.count) .. "  |cff888888(" .. each .. " each, " .. Ago(e.t) .. ")|r")
+                or (each .. "  |cff888888" .. Ago(e.t) .. "|r"))
+            r:Show()
+        else
+            r:Hide()
+        end
+    end
+    local store = self:Store()
+    local saved = 0
+    for _ in pairs(store.prices) do saved = saved + 1 end
+    if saved == 0 then
+        f.hint:SetText("No prices yet. Visit an auctioneer and press Scan all prices (or just browse).")
+    elseif bags then
+        local total = 0
+        for _, e in ipairs(results) do total = total + e.price * e.count end
+        f.hint:SetText(string.format("|cff3fe066Your bags:|r %s at auction. Type an item name to look up any price (%d saved).", Money(total), saved))
+    else
+        f.hint:SetText(#results == 0 and "No saved price matches that name." or string.format("%d match%s.", #results, #results == 1 and "" or "es"))
+    end
+end
+
+function AH:ToggleList()
+    local f = self:ListWindow()
+    if f:IsShown() then f:Hide() else f:Show(); f.box:SetText(""); self:RefreshList() end
 end
 
 function AH:OnOpen()

@@ -326,6 +326,7 @@ local HELP = {
     "/cql cooldowns - toggle the cooldown pop-ups (/cql cooldowns test shows an example)",
     "/cql cooldowns move - drag the cooldown pop-up and the cooldown row where you want them",
     "/cql cooldowns row - toggle the row of icons for everything on cooldown",
+    "/cql prices - look up saved auction prices anywhere (search by name, or see your bags)",
     "/cql ah - toggle auction house prices; /cql ah scan (at the auction house), /cql ah value (your bags), /cql ah debug",
     "/cql friends - your CosmiksQL friends: add, remove, Go (the arrow follows them); /cql friend add <name>; /cql share - share your location with them",
     "/cql perf - how much time and memory CosmiksQL uses (for tracking down lag)",
@@ -393,6 +394,8 @@ SlashCmdList.COSMIKSQL = function(input)
     elseif cmd == "cooldowns" or cmd == "cd" or cmd == "cooldown" then
         ns.Cooldowns:Toggle()
         ns.Guide:UpdateToggles()
+    elseif cmd == "prices" or cmd == "price" or ((cmd == "ah" or cmd == "auction") and (arg == "prices" or arg == "list")) then
+        ns.Auction:ToggleList()
     elseif (cmd == "ah" or cmd == "auction") and arg == "debug" then
         ns.Auction:Debug()
     elseif (cmd == "ah" or cmd == "auction") and arg == "scan" then
