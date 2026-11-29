@@ -30,6 +30,8 @@ function G:Create()
     f.title:SetPoint("TOPLEFT", PAD, -8)
     f.title:SetJustifyH("LEFT")
     ns.UI.Close(f, function() G:Toggle() end)
+    f.friends = ns.UI.Button(f, "Friends", 52, 18, function() ns.Friends:Toggle() end, "Your CosmiksQL friends: where they are, and the arrow to them.")
+    f.friends:SetPoint("TOPRIGHT", -26, -4)
     ns.UI.Divider(f, -26)
 
     local function Text(template)

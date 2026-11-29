@@ -260,7 +260,7 @@ ev:SetScript("OnEvent", function(_, event, ...)
         for _, m in ipairs({ { "Auto", "auto quests" }, { "FastLoot", "fast loot" }, { "Highlight", "tracker highlight" },
             { "Travel", "travel" }, { "QuestMobs", "quest mobs" }, { "Repair", "auto repair" }, { "Focus", "focus quests" },
             { "Meter", "damage meter" }, { "Corpse", "corpse arrow" }, { "XP", "XP tracker" },
-            { "QuestItem", "quest item button" }, { "Trainer", "trainer reminder" }, { "Markers", "private markers" }, { "Camera", "camera snap-back" }, { "MapQuests", "map quest markers" }, { "MinimapQuests", "minimap markers" }, { "Skin", "UI skin" }, { "Cooldowns", "cooldown alerts" }, { "FlightETA", "flight ETA" }, { "MapReveal", "map reveal" }, { "Comm", "addon messages" },
+            { "QuestItem", "quest item button" }, { "Trainer", "trainer reminder" }, { "Markers", "private markers" }, { "Camera", "camera snap-back" }, { "MapQuests", "map quest markers" }, { "MinimapQuests", "minimap markers" }, { "Skin", "UI skin" }, { "Cooldowns", "cooldown alerts" }, { "FlightETA", "flight ETA" }, { "MapReveal", "map reveal" }, { "Comm", "addon messages" }, { "Friends", "friends" },
             { "Options", "options window" } }) do
             local ok, err = pcall(ns[m[1]].Enable, ns[m[1]])
             if not ok then ns:ReportError(m[2], err) end
@@ -326,6 +326,7 @@ local HELP = {
     "/cql cooldowns - toggle the cooldown pop-ups (/cql cooldowns test shows an example)",
     "/cql cooldowns move - drag the cooldown pop-up and the cooldown row where you want them",
     "/cql cooldowns row - toggle the row of icons for everything on cooldown",
+    "/cql friends - your CosmiksQL friends: add, remove, Go (the arrow follows them); /cql friend add <name>; /cql share - share your location with them",
     "/cql perf - how much time and memory CosmiksQL uses (for tracking down lag)",
     "/cql reveal - toggle showing unexplored parts of the world map (/cql reveal debug checks the map data)",
     "/cql flight - toggle the flight ETA bar",
@@ -391,6 +392,15 @@ SlashCmdList.COSMIKSQL = function(input)
     elseif cmd == "cooldowns" or cmd == "cd" or cmd == "cooldown" then
         ns.Cooldowns:Toggle()
         ns.Guide:UpdateToggles()
+    elseif cmd == "friends" or (cmd == "friend" and arg == "") then
+        ns.Friends:Toggle()
+    elseif cmd == "friend" and arg:match("^add%s+") then
+        ns.Friends:Add(arg:match("^add%s+(.+)$"))
+    elseif cmd == "friend" and arg:match("^remove%s+") then
+        local key = ns.Friends:Normalize(arg:match("^remove%s+(.+)$"))
+        if key then ns.Friends:Remove(key) end
+    elseif cmd == "share" then
+        ns.Friends:ToggleShare()
     elseif cmd == "comm" and arg == "test" then
         ns.Comm:Test()
     elseif cmd == "perf" or cmd == "lag" or cmd == "cpu" then

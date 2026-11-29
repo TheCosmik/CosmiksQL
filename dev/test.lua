@@ -1336,6 +1336,71 @@ check(cr:find("addon messages arriving from any addon: %d+"), "...and counts eve
 check(#SENT_ADDON == 2 and SENT_ADDON[2][3] == "CHANNEL", "nothing is sent to anyone else (not in a party or guild)")
 NAMES.player = nil
 
+------------------------------------------------------------------ CosmiksQL friends
+local FRm = ns.Friends
+NAMES.player = "Cosmik"
+local function From(who, text) Fire("CHAT_MSG_ADDON", "CosmiksQL", text, "WHISPER", who) end
+local function LastSent() return SENT_ADDON[#SENT_ADDON] end
+SENT_ADDON = {}
+ns.db.friends = nil
+SlashCmdList.COSMIKSQL("friend add jack")
+check(ns.db.friends.list["Jack-Forever"] and ns.db.friends.list["Jack-Forever"].status == "sent"
+    and LastSent()[2] == "REQ" and LastSent()[4] == "Jack-Forever", "add a friend by name: a hidden request goes to them")
+From("Jack-Forever", "ACC")
+check(ns.db.friends.list["Jack-Forever"].status == "friend", "...and when they accept you're friends")
+From("Ann", "REQ")
+check(ns.db.friends.list["Ann-Forever"].status == "incoming" and CosmiksQLFriendRequest.shown, "someone with CosmiksQL asks you: a pop-up with Accept and Decline")
+click(CosmiksQLFriendRequest.accept)
+check(ns.db.friends.list["Ann-Forever"].status == "friend" and LastSent()[2] == "ACC" and not CosmiksQLFriendRequest.shown, "Accept makes you friends")
+check(not ns.db.friends.share, "location sharing is off until you turn it on")
+local sentBefore = #SENT_ADDON
+FRm:Share(true)
+check(#SENT_ADDON == sentBefore, "...so nothing about where you are is sent")
+PLAYER_MAP, PLAYER = 1429, { x = 0.48, y = 0.43 }
+SlashCmdList.COSMIKSQL("share")
+local posMsgs = 0
+for i = sentBefore + 1, #SENT_ADDON do if SENT_ADDON[i][2]:find("^POS:1429:48.0:43.0:") then posMsgs = posMsgs + 1 end end
+check(ns.db.friends.share and posMsgs == 2, "turn sharing on: your spot goes to your two friends, only them")
+-- Their positions.
+From("Jack-Forever", "POS:1429:30.0:60.0:22:HUNTER:Elwynn Forest")
+local known = FRm:Known()
+check(#known == 1 and known[1].label == "Jack" and known[1].x == 30 and known[1].zone == "Elwynn Forest", "a friend's location comes in")
+From("Stranger-Forever", "POS:1429:10.0:10.0:20:MAGE:Elwynn Forest")
+check(#FRm:Known() == 1, "locations from people who aren't your friends are ignored")
+local fdot
+for _, it in ipairs(ns.MapQuests:Items(1429)) do if it.kind == "friend" then fdot = it end end
+check(fdot and fdot.x == 30 and fdot.friend.key == "Jack-Forever", "friends show as a dot on the world map")
+ns.MinimapQuests:Collect()
+local mdot
+for _, it in ipairs(ns.MinimapQuests.items) do if it.kind == "friend" then mdot = it end end
+check(mdot, "...and on the minimap")
+-- Click a friend: the arrow takes you there, and follows them.
+ns.manual = nil
+ns.MapQuests:Click(fdot)
+check(ns.manual and ns.manual.friend == "Jack-Forever" and ns.manual.x == 30 and ns.manual.y == 60, "clicking a friend points the arrow at them")
+From("Jack-Forever", "POS:1429:35.0:62.0:22:HUNTER:Elwynn Forest")
+check(ns.manual and ns.manual.x == 35 and ns.manual.y == 62, "...and the arrow follows them as they move")
+From("Jack-Forever", "INST:The Deadmines:22:HUNTER")
+check(FRm:Known()[1].inside == "The Deadmines", "in a dungeon only its name comes through")
+-- Battle.net friends (any realm).
+BNET = { { "Kay#1234", 77, "Kayla", "Other Realm" } }
+BN_SENT = {}
+FRm:Add("bnet:Kay#1234")
+check(BN_SENT[1] and BN_SENT[1][1] == 77 and BN_SENT[1][3] == "REQ", "a Battle.net friend gets the request over Battle.net (any realm)")
+Fire("BN_CHAT_MSG_ADDON", "CosmiksQL", "ACC", "WHISPER", 77)
+check(ns.db.friends.list["bnet:Kay#1234"].status == "friend", "...and can accept it")
+-- Whispering a friend who is offline: the game's "no player named" line is hidden.
+local filter = CHAT_FILTERS.CHAT_MSG_SYSTEM
+FRm:Send("Jack-Forever", "HI")
+check(filter and filter(nil, "CHAT_MSG_SYSTEM", "No player named 'Jack' is currently playing.") == true, "no chat spam when a friend is offline")
+-- Remove.
+SlashCmdList.COSMIKSQL("friend remove jack")
+check(not ns.db.friends.list["Jack-Forever"] and LastSent()[2] == "DEL" and not (ns.manual and ns.manual.friend), "remove a friend: they're told, and the arrow lets go")
+SlashCmdList.COSMIKSQL("friends")
+check(CosmiksQLFriends.shown and CosmiksQLFriends.rows[1].shown, "/cql friends opens the friends window with your list")
+CosmiksQLFriends:Hide()
+ns:ClearGoTo(); ns.db.friends = nil; BNET = {}; NAMES.player = nil
+
 ------------------------------------------------------------------ camera snap-back
 local cam = ns.Camera
 VIEWS = { saved = {}, set = {} }

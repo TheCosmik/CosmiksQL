@@ -10,7 +10,7 @@ ns.MinimapQuests = MM
 -- (the same numbers map addons such as HereBeDragons use).
 local OUTDOOR = { [0] = 466 + 2 / 3, [1] = 400, [2] = 333 + 1 / 3, [3] = 266 + 2 / 3, [4] = 200, [5] = 133 + 1 / 3 }
 local INDOOR = { [0] = 300, [1] = 240, [2] = 180, [3] = 120, [4] = 80, [5] = 50 }
-local SIZES = { start = 12, turnin = 13, objective = 8, hop = 11, target = 16 }
+local SIZES = { start = 12, turnin = 13, objective = 8, hop = 11, target = 16, friend = 12 }
 local IsSecret = issecretvalue or function() return false end
 
 local function Facing()
@@ -51,7 +51,10 @@ function MM:Collect()
         end
     end
     for _, it in ipairs(items) do
-        if it.kind ~= "target" and it.kind ~= "hop" then Keep(it) end
+        if it.kind ~= "target" and it.kind ~= "hop" and it.kind ~= "friend" then Keep(it) end
+    end
+    for _, fr in ipairs(ns.Friends and ns.Friends:Known() or {}) do
+        if fr.map then Keep({ kind = "friend", src = fr.map, sx = fr.x, sy = fr.y, friend = fr }) end
     end
     -- The arrow's target (and next stop) wherever they are, not only in this zone.
     if ns.db.mapTarget then
@@ -99,7 +102,7 @@ function MM:Draw()
                 local east, north = -(it.wy - py), it.wx - px
                 if rotate then east, north = east * cos + north * sin, -east * sin + north * cos end
                 local dist = math.sqrt(east * east + north * north)
-                local edge = it.kind == "target" or it.kind == "hop"
+                local edge = it.kind == "target" or it.kind == "hop" or it.kind == "friend"
                 if dist <= yards or edge then
                     local scale = radius / yards
                     local dx, dy = east * scale, north * scale
@@ -112,7 +115,11 @@ function MM:Draw()
                     local size = SIZES[it.kind] or 10
                     p:SetSize(size, size)
                     p.tex:SetTexture(k.tex)
-                    if k.green then p.tex:SetVertexColor(ns.UI.GREEN[1], ns.UI.GREEN[2], ns.UI.GREEN[3]) else p.tex:SetVertexColor(1, 1, 1) end
+                    if k.green then p.tex:SetVertexColor(ns.UI.GREEN[1], ns.UI.GREEN[2], ns.UI.GREEN[3])
+                    elseif k.class then
+                        local c = it.friend and it.friend.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[it.friend.class]
+                        if c then p.tex:SetVertexColor(c.r, c.g, c.b) else p.tex:SetVertexColor(0.3, 0.7, 1) end
+                    else p.tex:SetVertexColor(1, 1, 1) end
                     local grey = it.kind == "start" and it.marker and not it.marker.open
                     p.tex:SetDesaturated(grey)
                     p.tex:SetAlpha((grey and 0.7 or 1) * ((r > limit) and 0.85 or 1))

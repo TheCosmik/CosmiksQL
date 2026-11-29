@@ -32,6 +32,7 @@ Cooldowns.lua
 FlightETA.lua
 MapReveal.lua
 Comm.lua
+Friends.lua
 ProgressLog.lua
 TrackerHighlight.lua
 Search.lua

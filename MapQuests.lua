@@ -110,6 +110,7 @@ local KIND = {
     objective = { tex = "Interface\\COMMON\\Indicator-Yellow", zone = 12, cont = 8, level = 2 },
     hop = { tex = "Interface\\COMMON\\Indicator-Green", zone = 16, cont = 12, level = 5 },
     target = { tex = "Interface\\AddOns\\CosmiksQL\\Media\\Arrow", zone = 26, cont = 22, level = 6, green = true },
+    friend = { tex = "Interface\\COMMON\\Indicator-Gray", zone = 18, cont = 14, level = 7, class = true }, -- in their class colour
 }
 MQ.KIND = KIND
 
@@ -175,6 +176,12 @@ function MQ:Items(view)
             end
         end
     end
+    -- CosmiksQL friends who share their location.
+    if ns.Friends then
+        for _, fr in ipairs(ns.Friends:Known()) do
+            if fr.map then Add("friend", fr.map, fr.x, fr.y, { friend = fr }) end
+        end
+    end
     if ns.db.mapTarget then
         local t = ns:ArrowTarget()
         if t and t.map and t.x then
@@ -213,6 +220,8 @@ function MQ:Click(it)
     if not it then return end
     if it.kind == "start" then
         ns:GoTo(it.marker.giver, "", it.src, it.sx, it.sy)
+    elseif it.kind == "friend" then
+        ns.Friends:GoTo(it.friend.key)
     elseif it.kind == "turnin" or it.kind == "objective" then
         if ns.db.focus then ns.Focus:Pick(it.qid) else ns:GoTo(it.npc or it.quest, "", it.src, it.sx, it.sy) end
     end
@@ -255,6 +264,11 @@ function MQ:Tooltip(pin)
     elseif it.kind == "target" then
         GameTooltip:AddLine("The arrow is pointing here", 0.25, 0.88, 0.4)
         GameTooltip:AddLine(it.text or "", 1, 1, 1, true)
+    elseif it.kind == "friend" then
+        local fr = it.friend
+        GameTooltip:AddLine(fr.label, 1, 1, 1)
+        GameTooltip:AddLine((fr.zone or "") .. (fr.level and ("  level " .. fr.level) or ""), 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("CosmiksQL friend. Click: the arrow takes you to them.", 0.25, 0.88, 0.4)
     elseif it.kind == "hop" then
         GameTooltip:AddLine("Next stop on the way", 0.25, 0.88, 0.4)
         GameTooltip:AddLine(it.text or "", 1, 1, 1, true)
@@ -267,7 +281,7 @@ function MQ:Refresh()
     if not canvas then return end
     local view = WorldMapFrame:IsShown() and WorldMapFrame:GetMapID()
     local items, continent = {}, false
-    if view and (ns.db.mapQuests or ns.db.mapTarget) then items, continent = self:Items(view) end
+    if view then items, continent = self:Items(view) end
     local okW, w = pcall(canvas.GetWidth, canvas)
     local okH, h = pcall(canvas.GetHeight, canvas)
     local okS, scale = pcall(WorldMapFrame.GetCanvasScale, WorldMapFrame)
@@ -283,7 +297,11 @@ function MQ:Refresh()
         local size = continent and k.cont or k.zone
         p:SetSize(size, size)
         p.tex:SetTexture(k.tex)
-        if k.green then p.tex:SetVertexColor(ns.UI.GREEN[1], ns.UI.GREEN[2], ns.UI.GREEN[3]) else p.tex:SetVertexColor(1, 1, 1) end
+        if k.green then p.tex:SetVertexColor(ns.UI.GREEN[1], ns.UI.GREEN[2], ns.UI.GREEN[3])
+        elseif k.class then
+            local c = it.friend and it.friend.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[it.friend.class]
+            if c then p.tex:SetVertexColor(c.r, c.g, c.b) else p.tex:SetVertexColor(0.3, 0.7, 1) end
+        else p.tex:SetVertexColor(1, 1, 1) end
         local grey = it.kind == "start" and not it.marker.open
         p.tex:SetDesaturated(grey)
         p.tex:SetAlpha(grey and 0.7 or 1)

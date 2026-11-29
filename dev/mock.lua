@@ -351,7 +351,8 @@ C_ChatInfo = {
     RegisterAddonMessagePrefix = function() return true end,
     SendAddonMessage = function(prefix, text, channel, target)
         SENT_ADDON[#SENT_ADDON + 1] = { prefix, text, channel, target }
-        if channel == "WHISPER" or channel == "CHANNEL" then C_Timer.After(0, function() Fire("CHAT_MSG_ADDON", prefix, text, channel, channel == "WHISPER" and target or "Cosmik") end) end
+        local toSelf = channel == "WHISPER" and NAMES.player and type(target) == "string" and target:match("^[^-]+") == NAMES.player
+        if toSelf or channel == "CHANNEL" then C_Timer.After(0, function() Fire("CHAT_MSG_ADDON", prefix, text, channel, channel == "WHISPER" and target or "Cosmik") end) end
         return 0
     end,
 }
@@ -361,3 +362,18 @@ JOINED = {}
 function JoinTemporaryChannel(name) JOINED[name] = 5 end
 function GetChannelName(name) return JOINED[name] or 0 end
 function LeaveChannelByName(name) JOINED[name] = nil end
+-- Friends (Friends.lua)
+function GetNormalizedRealmName() return "Forever" end
+BNET = {} -- { battleTag, gameAccountID, character, realm }
+function BNGetNumFriends() return #BNET end
+C_BattleNet = { GetFriendAccountInfo = function(i)
+    local b = BNET[i]
+    if b then return { battleTag = b[1], gameAccountInfo = { isOnline = true, clientProgram = "WoW", gameAccountID = b[2], characterName = b[3], realmName = b[4] } } end
+end }
+BNET_CLIENT_WOW = "WoW"
+BN_SENT = {}
+function BNSendGameData(id, prefix, text) BN_SENT[#BN_SENT + 1] = { id, prefix, text } end
+CHAT_FILTERS = {}
+function ChatFrame_AddMessageEventFilter(event, fn) CHAT_FILTERS[event] = fn end
+ERR_CHAT_PLAYER_NOT_FOUND_S = "No player named '%s' is currently playing."
+function GetRealZoneText() return "The Deadmines" end
