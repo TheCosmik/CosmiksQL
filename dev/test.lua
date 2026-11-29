@@ -301,7 +301,7 @@ check(ns.db.auto.accept == false and ns.db.auto.turnin == false and not opt.ques
 SlashCmdList.COSMIKSQL("auto")
 check(ns.db.auto.accept and opt.quests.on, "/cql auto turns it back on and updates the options window")
 for _, key in ipairs({ "autoskip", "focus", "autowatch", "track", "highlight", "item", "trainer", "xp", "skulls", "farplates",
-    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget", "minimap" }) do
+    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget", "minimap", "skin" }) do
     local r = opt[key]
     local before = r and r.on
     if r then click(r) end
@@ -1002,6 +1002,45 @@ local hop, list = Tr:Hop({ map = 1427, x = 38, y = 27 })
 check(list ~= nil, "...but the arrow still gets a way to point (the old straight line as a last resort)")
 PLAYER_MAP, PLAYER = 1429, { x = 0.48, y = 0.43 }; Tr.cache = nil
 wipe(ns.char.flights); for k, v in pairs(savedFlights) do ns.char.flights[k] = v end
+
+------------------------------------------------------------------ UI skin
+local function FakeButton(name)
+    local b = CreateFrame("Button", name)
+    b.icon = CreateFrame("Frame")
+    b.NormalTexture = CreateFrame("Frame")
+    b.SlotBackground = CreateFrame("Frame")
+    return b
+end
+for i = 1, 12 do FakeButton("ActionButton" .. i) end
+for i = 1, 12 do FakeButton("MultiBarBottomLeftButton" .. i) end
+MainMenuBarLeftEndCap, MainMenuBarRightEndCap = CreateFrame("Frame"), CreateFrame("Frame")
+local Sk = ns.Skin
+check(not ns.db.skin and not Sk.buttons[ActionButton1], "UI skin is off by default and leaves the game's UI alone")
+ns.db.errors = nil
+SlashCmdList.COSMIKSQL("skin")
+check(ns.db.skin and Sk.buttons[ActionButton1] and Sk.buttons[ActionButton12] and Sk.buttons[MultiBarBottomLeftButton7],
+    "/cql skin reskins the action buttons on every bar it finds")
+check(ActionButton1.NormalTexture.alpha == 0 and ActionButton1.SlotBackground.alpha == 0 and ActionButton1.cqlEdge and ActionButton1.cqlBg,
+    "buttons lose the round slot art and get the flat dark square with a thin edge")
+check(MainMenuBarLeftEndCap.alpha == 0 and MainMenuBarRightEndCap.alpha == 0, "the bar end caps (gryphons) are hidden")
+check(Sk.strips.ActionButton and Sk.strips.MultiBarBottomLeftButton, "a dark strip goes behind each bar")
+check(ns.db.errors == nil, "skinning raised no errors")
+local edges = 0
+for b in pairs(Sk.buttons) do edges = edges + 1 end
+Sk:Apply(); Sk:Apply()
+local again = 0
+for b in pairs(Sk.buttons) do again = again + 1 end
+check(again == edges, "applying it again doesn't skin anything twice")
+-- Never in combat: the game locks action buttons then.
+FakeButton("MultiBarRightButton1")
+COMBAT = true; Sk:Apply()
+check(not Sk.buttons[MultiBarRightButton1] and Sk.pending, "in combat nothing is touched; it waits")
+COMBAT = false; Fire("PLAYER_REGEN_ENABLED")
+check(Sk.buttons[MultiBarRightButton1] and not Sk.pending, "...and skins the rest once the fight ends")
+PRINTED = {}; SlashCmdList.COSMIKSQL("skin debug")
+check(ns.db.skinDebug and table.concat(ns.db.skinDebug, "\n"):find("ActionButton x12"), "/cql skin debug lists what it found")
+PRINTED = {}; SlashCmdList.COSMIKSQL("skin")
+check(not ns.db.skin and PRINTED[1]:find("/reload"), "turning it off says a /reload brings the default look back")
 
 ------------------------------------------------------------------ camera snap-back
 local cam = ns.Camera

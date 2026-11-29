@@ -21,6 +21,7 @@ local function newObj()
         if k == "IsShown" then return function(self) return self.shown end end
         if k == "IsVisible" then return function(self) return self.shown end end
         if k == "SetTexture" then return function(self, t) self.texture = t end end
+        if k == "SetAlpha" then return function(self, a) self.alpha = a end end
         if k == "SetText" then return function(self, s) self.text = s end end
         if k == "GetText" then return function(self) return rawget(self, "text") end end
         if k == "SetFormattedText" then return function(self, f, ...) self.text = string.format(f, ...) end end
