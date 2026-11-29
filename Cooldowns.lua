@@ -10,7 +10,7 @@
 -- "still on cooldown" pop-up hands the times straight to the game's own cooldown sweep, which
 -- shows the countdown itself, and the ready pulse only happens outside combat.
 local _, ns = ...
-local CD = { ends = {}, icons = {}, names = {} }
+local CD = { ends = {}, icons = {}, names = {}, starts = {}, durs = {} }
 ns.Cooldowns = CD
 
 local GCD = 1.6          -- anything this short is the global cooldown
@@ -86,13 +86,13 @@ function CD:Animate(f, dt)
     f.t = (f.t or 0) + dt
     local total = f.total or PULSE_TIME
     local p = f.t / total
-    if p >= 1 then f:Hide(); return end
+    if p >= 1 then if CD.moving then f.t = 0; f:SetAlpha(1); return end f:Hide(); return end
     local alpha = p < 0.15 and p / 0.15 or (p > 0.7 and (1 - p) / 0.3 or 1)
     f:SetAlpha(alpha)
     if f.mode == "ready" then f:SetScale(1 + 0.35 * p) else f:SetScale(1) end
     if f.mode == "notready" and f.until_ then
         local left = f.until_ - GetTime()
-        f.time:SetText(left > 0 and (left >= 10 and string.format("%d", left + 0.5) or string.format("%.1f", left)) or "")
+        f.time:SetText(left > 0 and (left >= 10 and string.format("%d", math.floor(left + 0.5)) or string.format("%.1f", left)) or "")
     end
 end
 
@@ -131,6 +131,7 @@ function CD:Scan()
                 local done = start + duration
                 if not self.ends[key] or math.abs(self.ends[key] - done) > 0.5 then
                     self.ends[key], self.icons[key], self.names[key] = done, icon, name
+                    self.starts[key], self.durs[key] = start, duration
                 end
             elseif plain and type(duration) == "number" and duration <= GCD and self.ends[key] and self.ends[key] - now > 0.3 then
                 self.ends[key] = nil -- reset early (a proc, a talent): no pulse needed
@@ -147,6 +148,145 @@ function CD:Tick()
             self:Show("ready", self.icons[key], self.names[key])
         end
     end
+    self:DrawBar()
+end
+
+------------------------------------------------------------------ the cooldown row
+-- Everything on your bars that's on cooldown right now, soonest first, each with a clock sweep
+-- and the time left; an icon goes the moment it's ready. Grows outward from its centre.
+local BAR_ICON, BAR_GAP, BAR_MAX = 34, 4, 12
+
+local function Short(left)
+    if left >= 3600 then return string.format("%dh", math.floor(left / 3600 + 0.5)) end
+    if left >= 60 then return string.format("%dm", math.floor(left / 60 + 0.5)) end
+    if left >= 10 then return string.format("%d", math.floor(left + 0.5)) end
+    return string.format("%.1f", left)
+end
+
+function CD:Bar()
+    if self.bar then return self.bar end
+    local db = ns.db.cooldowns
+    local f = CreateFrame("Frame", "CosmiksQLCooldownBar", UIParent)
+    f:SetSize(BAR_ICON * 4, BAR_ICON + 16)
+    f:SetPoint(db.barPoint, UIParent, db.barPoint, db.barX, db.barY)
+    f:SetFrameStrata("MEDIUM")
+    f:SetClampedToScreen(true)
+    f.icons = {}
+    self.bar = f
+    return f
+end
+
+local function BarIcon(f, i)
+    local b = f.icons[i]
+    if not b then
+        b = CreateFrame("Frame", nil, f)
+        b:SetSize(BAR_ICON, BAR_ICON)
+        b.edge = CreateFrame("Frame", nil, b, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        b.edge:SetPoint("TOPLEFT", -1, 1)
+        b.edge:SetPoint("BOTTOMRIGHT", 1, -1)
+        ns.UI.Skin(b.edge, 0.7)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetAllPoints()
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+        b.cd:SetAllPoints()
+        if b.cd.SetHideCountdownNumbers then b.cd:SetHideCountdownNumbers(true) end
+        b.time = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.time:SetPoint("TOP", b, "BOTTOM", 0, -2)
+        f.icons[i] = b
+    end
+    return b
+end
+
+function CD:DrawBar()
+    local db = ns.db.cooldowns
+    if not (db.on and db.bar) and not self.moving then
+        if self.bar then self.bar:Hide() end
+        return
+    end
+    local f = self:Bar()
+    local now, list = GetTime(), {}
+    for key, done in pairs(self.ends) do
+        if done > now then list[#list + 1] = key end
+    end
+    table.sort(list, function(a, b) return self.ends[a] < self.ends[b] end)
+    if self.moving and #list == 0 then list = { "example" } end
+    local n = math.min(#list, BAR_MAX)
+    local width = n * BAR_ICON + math.max(0, n - 1) * BAR_GAP
+    for i = 1, n do
+        local key, b = list[i], BarIcon(f, i)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", f, "TOP", -width / 2 + (i - 1) * (BAR_ICON + BAR_GAP), 0)
+        if key == "example" then
+            b.icon:SetTexture(134400)
+            b.time:SetText("|cff3fe066drag|r")
+            pcall(b.cd.SetCooldown, b.cd, 0, 0)
+        else
+            b.icon:SetTexture(self.icons[key] or 134400)
+            b.time:SetText(Short(self.ends[key] - now))
+            if b.key ~= key or b.start ~= self.starts[key] then
+                b.key, b.start = key, self.starts[key]
+                pcall(b.cd.SetCooldown, b.cd, self.starts[key] or now, self.durs[key] or 0)
+            end
+        end
+        b:Show()
+    end
+    for i = n + 1, #f.icons do f.icons[i]:Hide(); f.icons[i].key = nil end
+    f:SetWidth(math.max(BAR_ICON, width))
+    if n > 0 then f:Show() else f:Hide() end
+    self.barCount = n
+end
+
+------------------------------------------------------------------ moving them
+-- Move mode: both show a placeholder you can drag; turning it off saves the spots.
+local function Draggable(f, save)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, _, x, y = self:GetPoint()
+        save(point, x, y)
+    end)
+end
+
+function CD:Move()
+    local db = ns.db.cooldowns
+    self.moving = not self.moving
+    local pop, bar = self:Frame(), self:Bar()
+    if self.moving then
+        if not rawget(pop, "cqlDrag") then
+            pop.cqlDrag = true
+            Draggable(pop, function(p, x, y) db.point, db.x, db.y = p, x, y end)
+            Draggable(bar, function(p, x, y) db.barPoint, db.barX, db.barY = p, x, y end)
+            pop.hint = pop:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            pop.hint:SetPoint("BOTTOM", pop, "TOP", 0, 6)
+            bar.hint = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            bar.hint:SetPoint("BOTTOM", bar, "TOP", 0, 6)
+        end
+        pop.hint:SetText("|cff3fe066Pop-up|r - drag me"); pop.hint:Show()
+        bar.hint:SetText("|cff3fe066Cooldown row|r - drag me"); bar.hint:Show()
+        pop:EnableMouse(true); bar:EnableMouse(true)
+        local was = db.on
+        db.on = true
+        self:Show("ready", 134400, "Pop-up")
+        db.on = was
+        self:DrawBar()
+        ns.Print("Drag the pop-up and the cooldown row where you want them, then type /cql cooldowns move again (or untick it in Options).")
+    else
+        pop:EnableMouse(false); bar:EnableMouse(false)
+        if rawget(pop, "hint") then pop.hint:Hide(); bar.hint:Hide() end
+        pop:Hide()
+        self:DrawBar()
+        ns.Print("Cooldown pop-up and row positions saved.")
+    end
+end
+
+function CD:ToggleBar()
+    ns.db.cooldowns.bar = not ns.db.cooldowns.bar
+    ns.Print("Cooldown row %s.", ns.OnOff(ns.db.cooldowns.bar))
+    self:DrawBar()
 end
 
 -- You pressed an action: if it's on a real cooldown, say how long is left.

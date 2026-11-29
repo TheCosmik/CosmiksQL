@@ -36,7 +36,7 @@ local DEFAULTS = {
     mapTarget = true, -- the arrow's target (and next travel stop) on the world map (MapQuests.lua)
     minimapQuests = true, -- the same markers on the minimap (MinimapQuests.lua)
     skin = false, -- the game's action bars and tooltips in the CosmiksQL look (Skin.lua)
-    cooldowns = { on = true, point = "CENTER", x = 0, y = 120 }, -- ready pulse / still-on-cooldown pop-up (Cooldowns.lua)
+    cooldowns = { on = true, point = "CENTER", x = 0, y = 120, bar = true, barPoint = "CENTER", barX = 0, barY = -150 }, -- ready pulse / still-on-cooldown pop-up (Cooldowns.lua)
     highlight = true, -- color the current route quest green in the quest tracker
     autoTrack = true, -- add the current route quest to the quest tracker (once per step)
     questMobs = true, -- skull over the nameplates of mobs you still need for a quest (QuestMobs.lua)
@@ -277,6 +277,8 @@ local HELP = {
     "/cql maptarget - toggle showing where the arrow points on the world map",
     "/cql minimap - toggle the quest markers and arrow target on the minimap",
     "/cql cooldowns - toggle the cooldown pop-ups (/cql cooldowns test shows an example)",
+    "/cql cooldowns move - drag the cooldown pop-up and the cooldown row where you want them",
+    "/cql cooldowns row - toggle the row of icons for everything on cooldown",
     "/cql skin - toggle the CosmiksQL look for the game's action bars and tooltips (turning it off needs /reload)",
     "/cql camera - toggle snapping the camera straight back after you look around with left-click",
     "/cql mark - show or hide the private marker bar; /cql mark star (or 1-8) marks your target, /cql mark clear removes all",
@@ -325,6 +327,12 @@ SlashCmdList.COSMIKSQL = function(input)
         ns.XP:Toggle()
     elseif cmd == "mapquests" or cmd == "map" or cmd == "pins" then
         ns.MapQuests:Toggle()
+        ns.Guide:UpdateToggles()
+    elseif (cmd == "cooldowns" or cmd == "cd" or cmd == "cooldown") and arg == "move" then
+        ns.Cooldowns:Move()
+        ns.Guide:UpdateToggles()
+    elseif (cmd == "cooldowns" or cmd == "cd" or cmd == "cooldown") and (arg == "bar" or arg == "row") then
+        ns.Cooldowns:ToggleBar()
         ns.Guide:UpdateToggles()
     elseif (cmd == "cooldowns" or cmd == "cd" or cmd == "cooldown") and arg == "test" then
         ns.Cooldowns:Test()

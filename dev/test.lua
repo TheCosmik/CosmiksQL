@@ -301,7 +301,7 @@ check(ns.db.auto.accept == false and ns.db.auto.turnin == false and not opt.ques
 SlashCmdList.COSMIKSQL("auto")
 check(ns.db.auto.accept and opt.quests.on, "/cql auto turns it back on and updates the options window")
 for _, key in ipairs({ "autoskip", "focus", "autowatch", "track", "highlight", "item", "trainer", "xp", "skulls", "farplates",
-    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget", "minimap", "skin", "cooldowns" }) do
+    "lock", "repair", "sell", "marks", "camera", "mapquests", "maptarget", "minimap", "skin", "cooldowns", "cdbar" }) do
     local r = opt[key]
     local before = r and r.on
     if r then click(r) end
@@ -1146,6 +1146,33 @@ CDm.lastShown = nil; ACTION_CD[1] = { NOW, 8 }; UseAction(1)
 check(not ns.db.cooldowns.on and CDm.lastShown == nil, "/cql cooldowns turns the pop-ups off")
 SlashCmdList.COSMIKSQL("cooldowns")
 ACTIONS, ACTION_CD = {}, {}; wipe(CDm.ends)
+-- The cooldown row: everything on cooldown, soonest first; each goes when it's ready.
+ACTIONS = { [1] = { "spell", 133, 135812 }, [3] = { "item", 6948, 134414 } }
+ACTION_CD = { [1] = { NOW, 20 }, [3] = { NOW, 8 } }
+Fire("SPELL_UPDATE_COOLDOWN"); CdTick()
+local row = CosmiksQLCooldownBar
+check(row and row.shown and CDm.barCount == 2 and row.icons[1].icon.texture == 134414 and row.icons[1].time.text == "8.0",
+    "cooldown row: shows everything on cooldown, soonest first, with the time left")
+NOW = NOW + 8.5; ACTION_CD[3] = nil; CdTick()
+check(CDm.barCount == 1 and row.icons[1].icon.texture == 135812 and not row.icons[2].shown, "...an icon goes the moment it's ready")
+NOW = NOW + 12; ACTION_CD[1] = nil; CdTick()
+check(CDm.barCount == 0 and not row.shown, "...and the row hides when nothing is on cooldown")
+SlashCmdList.COSMIKSQL("cooldowns row")
+ACTION_CD[1] = { NOW, 20 }; Fire("SPELL_UPDATE_COOLDOWN"); CdTick()
+check(not ns.db.cooldowns.bar and not row.shown, "/cql cooldowns row turns the row off")
+SlashCmdList.COSMIKSQL("cooldowns row")
+-- Move mode: placeholders you can drag; the spots are saved.
+SlashCmdList.COSMIKSQL("cooldowns move")
+check(CDm.moving and row.shown and CosmiksQLCooldown.shown, "/cql cooldowns move shows both so you can drag them")
+row.GetPoint = function() return "BOTTOM", nil, "BOTTOM", 12, 300 end
+row.scripts.OnDragStop(row)
+CosmiksQLCooldown.GetPoint = function() return "TOP", nil, "TOP", -40, -220 end
+CosmiksQLCooldown.scripts.OnDragStop(CosmiksQLCooldown)
+check(ns.db.cooldowns.barPoint == "BOTTOM" and ns.db.cooldowns.barY == 300 and ns.db.cooldowns.point == "TOP" and ns.db.cooldowns.y == -220,
+    "dragging them saves where they go")
+SlashCmdList.COSMIKSQL("cooldowns move")
+check(not CDm.moving and not CosmiksQLCooldown.shown, "...and /cql cooldowns move again finishes")
+ACTIONS, ACTION_CD = {}, {}; wipe(CDm.ends); CdTick()
 
 ------------------------------------------------------------------ camera snap-back
 local cam = ns.Camera
