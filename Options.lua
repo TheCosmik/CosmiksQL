@@ -9,6 +9,42 @@ local W, H, SIDE, PAD = 620, 384, 138, 14
 local ROW_H = 44 -- a setting: its check box and name, then up to two lines of explanation
 local DESC_W = W - SIDE - PAD * 2 - 18
 
+-- Extra words people might search for, per setting (on top of its name, explanation and tab).
+local KEYWORDS = {
+    route = "route leveling guide optimal path steps suggest suggestions",
+    quests = "auto accept turn in hand npc automatic quest giver",
+    autoskip = "skip outleveled low level grey gray worth",
+    xp = "xp experience exp per hour rested level time tracker",
+    trainer = "trainer spells train class abilities ranks reminder",
+    item = "item button use usable quest keybind bind key",
+    focus = "follow track tracked tracker click quest focus arrow",
+    autowatch = "tracking new quests accept watch tracker auto clutter",
+    track = "track tracker route quest add watch",
+    highlight = "highlight green colour color tracker",
+    skulls = "skull skulls mobs kill nameplate quest enemy",
+    farplates = "nameplate nameplates range distance lag fps performance far slow",
+    arrow = "arrow direction waypoint pointer navigation",
+    mapquests = "map world markers exclamation question quest giver pins icons",
+    minimap = "minimap markers pins radar",
+    maptarget = "map target arrow waypoint destination",
+    reveal = "reveal unexplored fog explore discovered undiscovered map",
+    flight = "flight eta taxi flying gryphon hippogryph fly time travel",
+    cooldowns = "cooldown cooldowns pop popup ready spell timer pulse cd",
+    cdbar = "cooldown row bar icons timer cd",
+    cdmove = "move cooldown position drag cd place",
+    cdtest = "example test preview cooldown demo",
+    marks = "markers marks raid icons party private star target",
+    meter = "damage meter dps healing hps details recount",
+    skin = "skin theme look ui reskin bars action unit frames nameplates chat tooltips green style",
+    lock = "lock windows drag move frames position",
+    camera = "camera snap view look mouse",
+    loot = "loot instant fast auto corpse",
+    sell = "sell grey gray junk vendor money gold trash",
+    repair = "repair gear durability broken vendor gold money",
+    share = "share location friends position privacy where",
+    friendslist = "friends list add social party buddy",
+}
+
 -- Tabs: { name, items }. An item is a setting { key, label, explanation, get, toggle } or an
 -- action button { button = label, explanation, onClick }.
 local function Tabs()
@@ -125,7 +161,7 @@ function O:Create()
     split:SetPoint("TOPLEFT", SIDE, -29)
     split:SetPoint("BOTTOMLEFT", SIDE, 28)
 
-    self.rows, self.buttons, self.tabs, self.pages = {}, {}, {}, {}
+    self.rows, self.buttons, self.tabs, self.pages, self.all = {}, {}, {}, {}, {}
     local tabs = Tabs()
     for i, tab in ipairs(tabs) do
         local name, items = tab[1], tab[2]
@@ -144,6 +180,7 @@ function O:Create()
         page.heading:SetText(ns.UI.Green(name))
         local y = -26
         for _, item in ipairs(items) do
+            self.all[#self.all + 1] = { item = item, tab = i, tabName = name }
             if item.button then
                 local b = ns.UI.Button(page, item.button, 170, 20, function() item[2](); O:Update() end)
                 b:SetPoint("TOPLEFT", 18, y)
@@ -174,6 +211,55 @@ function O:Create()
         self.pages[i] = page
     end
 
+    -- Search, top right: matching settings replace the tab's page while there's text in the box.
+    f.search = CreateFrame("EditBox", "CosmiksQLOptionsSearch", f, "InputBoxTemplate")
+    f.search:SetSize(190, 18)
+    f.search:SetPoint("TOPRIGHT", -32, -6)
+    f.search:SetAutoFocus(false)
+    f.search:SetScript("OnTextChanged", function(self) O:Search(self:GetText()) end)
+    f.search:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+    f.search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    f.searchHint = f.search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.searchHint:SetPoint("LEFT", 2, 0)
+    f.searchHint:SetText("Search settings...")
+    f.search:SetScript("OnEditFocusGained", function() f.searchHint:Hide() end)
+    f.search:SetScript("OnEditFocusLost", function(self) if (self:GetText() or "") == "" then f.searchHint:Show() end end)
+
+    -- The results page: one entry per setting (made once), placed in order when it matches.
+    local results = CreateFrame("Frame", nil, f)
+    results:SetPoint("TOPLEFT", SIDE + PAD, -36)
+    results:SetPoint("BOTTOMRIGHT", -PAD, 30)
+    results.heading = results:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    results.heading:SetPoint("TOPLEFT", 0, 0)
+    results.empty = results:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    results.empty:SetPoint("TOPLEFT", 0, -30)
+    results.empty:SetWidth(DESC_W)
+    results.empty:SetJustifyH("LEFT")
+    results.entries = {}
+    for n, e in ipairs(self.all) do
+        local item, entry = e.item, {}
+        if item.button then
+            entry.widget = ns.UI.Button(results, item.button, 170, 20, function() item[2](); O:Update() end)
+            entry.desc = item[1]
+            entry.offset = 18
+        else
+            entry.widget = ns.UI.Check(results, item[2], item[3], item[4], function() item[5](); O:Update() end)
+            entry.widget:SetWidth(W - SIDE - PAD * 2)
+            entry.desc = item[3]
+            entry.offset = 0
+        end
+        entry.text = results:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        entry.text:SetWidth(DESC_W)
+        entry.text:SetJustifyH("LEFT")
+        entry.text:SetWordWrap(true)
+        entry.text:SetText(entry.desc .. "  |cff3fe066(" .. e.tabName .. ")|r")
+        entry.widget:Hide(); entry.text:Hide()
+        entry.e = e
+        results.entries[n] = entry
+    end
+    results:Hide()
+    self.results = results
+
     f.foot = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.foot:SetPoint("BOTTOMLEFT", PAD, 10)
     f.foot:SetText("Hover a setting for its tooltip.  /cql help lists every chat command.")
@@ -184,8 +270,73 @@ function O:Create()
     self:Show(db.tab or 1)
 end
 
+-- How well a setting matches the search: each word typed counts if a word of the setting's name,
+-- explanation, tab or extra keywords starts with it ("rep" finds repair). nil = no match.
+local function Words(s)
+    local t = {}
+    for w in (s or ""):lower():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gmatch("[%w']+") do t[#t + 1] = w end
+    return t
+end
+
+function O:Score(e, query)
+    local item = e.item
+    local key = item.key or item[1]
+    local label = item.button or item[2]
+    local desc = item.button and item[1] or item[3]
+    local hay = Words(label .. " " .. desc .. " " .. e.tabName .. " " .. (KEYWORDS[key] or ""))
+    local nameWords = Words(label)
+    local score = 0
+    for _, q in ipairs(query) do
+        local hit = 0
+        for _, w in ipairs(nameWords) do if w:sub(1, #q) == q then hit = 3 break end end
+        if hit == 0 then for _, w in ipairs(hay) do if w:sub(1, #q) == q then hit = 1 break end end end
+        if hit == 0 then return nil end -- every word typed has to match something
+        score = score + hit
+    end
+    return score
+end
+
+function O:Search(text)
+    local query = Words(text)
+    local r = self.results
+    if #query == 0 then
+        r:Hide()
+        self:Show(self.current or 1)
+        return
+    end
+    for _, page in ipairs(self.pages) do page:Hide() end
+    r:Show()
+    local hits = {}
+    for n, entry in ipairs(r.entries) do
+        entry.widget:Hide(); entry.text:Hide()
+        local s = self:Score(entry.e, query)
+        if s then hits[#hits + 1] = { entry = entry, score = s, n = n } end
+    end
+    table.sort(hits, function(a, b) if a.score ~= b.score then return a.score > b.score end return a.n < b.n end)
+    local y, shown = -26, 0
+    for _, h in ipairs(hits) do
+        if y - ROW_H < -(H - 36 - 30) then break end -- no more room
+        local entry = h.entry
+        entry.widget:ClearAllPoints()
+        entry.widget:SetPoint("TOPLEFT", entry.offset, y)
+        entry.text:ClearAllPoints()
+        entry.text:SetPoint("TOPLEFT", 18, y - (entry.offset > 0 and 23 or 17))
+        entry.widget:Show(); entry.text:Show()
+        if entry.widget.Update then entry.widget:Update() end
+        y = y - ROW_H - (entry.offset > 0 and 4 or 0)
+        shown = shown + 1
+    end
+    r.heading:SetText(ns.UI.Green("Search: " .. text))
+    r.empty:SetText(shown == 0 and "No settings match. Try another word, like \"map\", \"gold\" or \"cooldown\"." or "")
+    self.searchCount = shown
+end
+
 -- Show one tab's page (and remember it for next time).
 function O:Show(i)
+    if self.frame and self.frame.search and (self.frame.search:GetText() or "") ~= "" then
+        self.frame.search:SetText("") -- picking a tab ends the search
+        self.results:Hide()
+    end
     if not self.pages[i] then i = 1 end
     for n, page in ipairs(self.pages) do
         local on = n == i
@@ -203,8 +354,11 @@ end
 
 function O:Update()
     for _, r in pairs(self.rows or {}) do r:Update() end
-    if self.buttons and self.buttons.cdmove then
-        self.buttons.cdmove:SetText(ns.Cooldowns.moving and "Save positions" or "Move cooldown pop-ups")
+    local label = ns.Cooldowns.moving and "Save positions" or "Move cooldown pop-ups"
+    if self.buttons and self.buttons.cdmove then self.buttons.cdmove:SetText(label) end
+    for _, entry in ipairs(self.results and self.results.entries or {}) do
+        if entry.widget.Update then entry.widget:Update() end
+        if entry.e.item.key == "cdmove" then entry.widget:SetText(label) end
     end
 end
 

@@ -1229,6 +1229,7 @@ PRINTED = {}; SlashCmdList.COSMIKSQL("cooldowns debug")
 check(ns.db.cooldownDebug and #ns.db.cooldownDebug > 1, "/cql cooldowns debug saves what the game reports")
 
 ------------------------------------------------------------------ reveal unexplored map areas
+do
 local MR = ns.MapReveal
 local elwynn = ns.MapRevealData[1429]
 check(elwynn and #elwynn > 5, "map reveal data: Elwynn Forest's map pieces are there (" .. (elwynn and #elwynn or 0) .. ")")
@@ -1250,7 +1251,9 @@ PLAYER_MAP = 1429; SlashCmdList.COSMIKSQL("reveal debug")
 check(ns.db.revealDebug and ns.db.revealDebug[1]:find("1 explored, 1 of those match"), "/cql reveal debug checks our data against what you've explored")
 MAP_SHOWN, EXPLORED = false, {}; MR:Refresh()
 
+end
 ------------------------------------------------------------------ flight ETA
+do
 local FE = ns.FlightETA
 ns.db.flightTimes = {}
 TAXI = { { "Stormwind, Elwynn", "CURRENT" }, { "Lakeshire, Redridge", "REACHABLE" } }
@@ -1268,7 +1271,9 @@ NOW = NOW + 15; FE:Tick()
 check(CosmiksQLFlight.text.text:find("1:00 left") and not CosmiksQLFlight.text.text:find("~"), "next time it counts down from the real time")
 ONTAXI = false; NOW = NOW + 60; FE:Tick(); TAXI = {}; ns:ClearGoTo()
 
+end
 ------------------------------------------------------------------ unit frames (UI skin)
+do
 local function Bar()
     local b = CreateFrame("StatusBar")
     b.SetStatusBarTexture = function(self, t) self.barTexture = t end
@@ -1290,7 +1295,9 @@ check(ph.barTexture == "Interface\\Buttons\\WHITE8X8", "...and it stays flat whe
 check(PartyFrame.MemberFrame1.healthbar.barTexture == "Interface\\Buttons\\WHITE8X8", "party frames get the same look")
 ns.db.skin = false; PlayerFrame, PartyFrame = nil, nil
 
+end
 ------------------------------------------------------------------ route off: follow the quests you track
+do
 local savedLog2, savedWatched, savedRace2 = LOG, WATCHED, RACE
 RACE = "Human"; ns.Engine:Build()
 PLAYER_MAP, PLAYER = 1429, { x = 0.48, y = 0.43 }
@@ -1319,7 +1326,9 @@ check(ns.db.route and ns.Engine:Current() ~= nil, "route back on: the route pick
 ns.QuestLocData[999030], ns.QuestLocData[999031] = nil, nil
 LOG, WATCHED, RACE = savedLog2, savedWatched, savedRace2; ns.Engine:Build(); ns:Refresh()
 
+end
 ------------------------------------------------------------------ addon message test (friends, step 1)
+do
 NAMES.player = "Cosmik"
 SENT_ADDON = {}; TIMERS = {}
 SlashCmdList.COSMIKSQL("comm test")
@@ -1336,7 +1345,9 @@ check(cr:find("addon messages arriving from any addon: %d+"), "...and counts eve
 check(#SENT_ADDON == 2 and SENT_ADDON[2][3] == "CHANNEL", "nothing is sent to anyone else (not in a party or guild)")
 NAMES.player = nil
 
+end
 ------------------------------------------------------------------ CosmiksQL friends
+do
 local FRm = ns.Friends
 NAMES.player = "Cosmik"
 local function From(who, text) Fire("CHAT_MSG_ADDON", "CosmiksQL", text, "WHISPER", who) end
@@ -1401,7 +1412,9 @@ check(CosmiksQLFriends.shown and CosmiksQLFriends.rows[1].shown, "/cql friends o
 CosmiksQLFriends:Hide()
 ns:ClearGoTo(); ns.db.friends = nil; BNET = {}; NAMES.player = nil
 
+end
 ------------------------------------------------------------------ the options window: tabs
+do
 local Op = ns.Options
 check(#Op.tabs == 7 and Op.tabs[1].text == "Leveling" and Op.tabs[7].text == "Friends", "options: seven tabs, Leveling to Friends")
 click(Op.tabs[3])
@@ -1415,7 +1428,43 @@ check(ns.Cooldowns.moving and Op.buttons.cdmove.text == "Save positions", "'Move
 click(Op.buttons.cdmove)
 check(not ns.Cooldowns.moving and Op.buttons.cdmove.text == "Move cooldown pop-ups", "...and back")
 click(Op.tabs[1])
+-- Search.
+local function Found(text)
+    Op:Search(text)
+    local names = {}
+    for _, entry in ipairs(Op.results.entries) do
+        if entry.widget.shown then names[#names + 1] = entry.e.item.key or entry.e.item[1] end
+    end
+    return names, table.concat(names, ",")
+end
+local _, lag = Found("lag")
+check(lag:find("farplates"), "search 'lag' finds the longer nameplate range")
+local gold, goldList = Found("gold")
+check(goldList:find("sell") and goldList:find("repair"), "search 'gold' finds selling greys and repairing")
+local _, fog = Found("fog")
+check(fog == "reveal", "search 'fog' finds Reveal unexplored areas")
+local _, rep = Found("rep")
+check(rep:find("repair"), "the start of a word is enough ('rep' finds repair)")
+local cdl = Found("cooldown")
+check(cdl[1] == "cooldowns" or cdl[1] == "cdbar", "setting names count most: 'cooldown' lists the cooldown settings first")
+local _, two = Found("map markers")
+check(two:find("mapquests") and not two:find("sell"), "several words: every word has to match")
+local _, none = Found("xyzzy")
+check(none == "" and Op.results.empty.text:find("No settings match"), "nothing matches: it says so")
+Found("sell")
+local sellEntry
+for _, entry in ipairs(Op.results.entries) do if entry.e.item[1] == "sell" then sellEntry = entry end end
+local before = ns.db.autoSell
+click(sellEntry.widget)
+check(ns.db.autoSell ~= before and Op.rows.sell.on == ns.db.autoSell, "a result can be ticked right there (and its tab agrees)")
+click(sellEntry.widget)
+check(sellEntry.text.text:find("Vendors & loot"), "each result says which tab it's on")
+CosmiksQLOptionsSearch.text = "sell"
+click(Op.tabs[2])
+check(CosmiksQLOptionsSearch.text == "" and Op.pages[2].shown and not Op.results.shown, "clicking a tab ends the search")
+Op:Search(""); click(Op.tabs[1])
 
+end
 ------------------------------------------------------------------ camera snap-back
 local cam = ns.Camera
 VIEWS = { saved = {}, set = {} }
