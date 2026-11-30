@@ -34,6 +34,7 @@ MapReveal.lua
 Comm.lua
 Friends.lua
 AuctionHouse.lua
+Cleanup.lua
 ProgressLog.lua
 TrackerHighlight.lua
 Search.lua

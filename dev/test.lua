@@ -1548,6 +1548,49 @@ Fire("AUCTION_HOUSE_CLOSED")
 C_AuctionHouse = nil
 end
 
+------------------------------------------------------------------ quest log cleanup
+do
+local CLm = ns.Cleanup
+local savedRace, savedLog, savedWatched, savedLevel = RACE, LOG, WATCHED, LEVEL
+RACE, LEVEL, ns.pendingLevel = "Human", 1, nil
+ns.Engine:Build()
+check(ns.Engine.questIds[783], "cleanup test setup: A Threat Within is on the Human route")
+LOG = { { id = 783, title = "A Threat Within", objs = { { "Speak", false } } },
+        { id = 999040, title = "Side Errand", objs = { { "Thing: 0/1", false } } },
+        { id = 999041, title = "Finished Errand", complete = true, objs = { { "Thing: 1/1", true } } },
+        { id = 999042, title = "Tracked Errand", objs = { { "Thing: 0/1", false } } } }
+WATCHED = { [5] = true } -- Tracked Errand is the 4th quest (log index 5)
+wipe(ns.char.focus)
+ns:Refresh()
+SlashCmdList.COSMIKSQL("cleanup")
+local listed = {}
+for _, e in ipairs(CLm.list) do listed[e.qid] = e end
+check(CosmiksQLCleanup.shown and listed[999040] and listed[999041] and listed[999042] and not listed[783],
+    "cleanup lists the quests that aren't on the route (route quests stay off the list)")
+check(CLm.picked[999040] and not CLm.picked[999041] and not CLm.picked[999042],
+    "off-route quests are ticked; ready-to-turn-in and tracked ones are not")
+check(CosmiksQLCleanup.go.text == "Abandon 1 quest", "the button says how many will go")
+click(CosmiksQLCleanup.go)
+check(CLm.confirming and CosmiksQLCleanup.go.text:find("Yes, abandon 1") and #ABANDONED == 0, "the first click only asks to be sure; nothing is abandoned yet")
+click(CosmiksQLCleanup.cancel)
+check(not CLm.confirming and #ABANDONED == 0, "Cancel backs out")
+click(CosmiksQLCleanup.go); click(CosmiksQLCleanup.go)
+for _ = 1, 4 do RunTimers() end
+check(ABANDONED[1] == 999040 and #ABANDONED == 1, "confirmed: only the ticked quest is abandoned")
+check(ns.Quests.log[783] and ns.Quests.log[999041] and ns.Quests.log[999042] and not ns.Quests.log[999040], "...everything else is still in your log")
+CosmiksQLCleanup:Hide()
+-- WoW Forever's newer quest log: select by quest ID, then abandon.
+local calls = {}
+C_QuestLog.SetSelectedQuest = function(id) calls[#calls + 1] = "select:" .. id end
+C_QuestLog.SetAbandonQuest = function() calls[#calls + 1] = "set" end
+C_QuestLog.AbandonQuest = function() calls[#calls + 1] = "abandon" end
+CLm:Abandon(999042)
+check(table.concat(calls, ",") == "select:999042,set,abandon", "on the newer quest log it selects the quest by ID, then abandons it")
+C_QuestLog.SetSelectedQuest, C_QuestLog.SetAbandonQuest, C_QuestLog.AbandonQuest = nil, nil, nil
+RACE, LOG, WATCHED, LEVEL = savedRace, savedLog, savedWatched, savedLevel
+ns.Engine:Build(); ns:Refresh()
+end
+
 ------------------------------------------------------------------ camera snap-back
 local cam = ns.Camera
 VIEWS = { saved = {}, set = {} }

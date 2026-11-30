@@ -5,7 +5,7 @@ local _, ns = ...
 local O = {}
 ns.Options = O
 
-local W, H, SIDE, PAD = 620, 384, 138, 14
+local W, H, SIDE, PAD = 620, 430, 138, 14
 local ROW_H = 44 -- a setting: its check box and name, then up to two lines of explanation
 local DESC_W = W - SIDE - PAD * 2 - 18
 
@@ -43,6 +43,7 @@ local KEYWORDS = {
     repair = "repair gear durability broken vendor gold money",
     share = "share location friends position privacy where",
     friendslist = "friends list add social party buddy",
+    cleanup = "clean cleanup abandon quest log full slots drop remove quests",
     pricelist = "price prices list lookup auction ah value bags worth search",
     ah = "auction house ah prices price scan sell buy gold value tooltip market auctionator",
 }
@@ -63,6 +64,8 @@ local function Tabs()
                 function() return db.xpTracker end, function() ns.XP:Toggle() end },
             { "trainer", "Trainer reminders", "Tells you when new spells are ready and points the way to your trainer.",
                 function() return db.trainer end, function() ns.Trainer:Toggle() end },
+            { button = "Clean up quest log", "Review the quests that aren't on the route and abandon the ones you don't want.",
+                function() ns.Cleanup:Toggle() end, key = "cleanup" },
             { "item", "Quest item button", "A button for the item a quest needs you to use. Shift-drag to move.",
                 function() return db.itemButton.shown end, function() ns.QuestItem:Toggle() end },
         } },

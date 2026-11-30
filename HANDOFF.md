@@ -220,7 +220,10 @@
 - **`Trainer.lua`:** due when level ≥ next even level after `CosmiksQLCharDB.trainedLevel` (set to the current level the first time, then on `TRAINER_SHOW` for class trainers). Nearest `"<Class> Trainer"` from `NpcData`, skipping Horde maps, falling back to the race capital. `db.trainer`.
 - 239 tests pass. **Unverified in game:** all of it. The things most likely to need fixes: secure button behaviour (key binding on key-down), `C_DeathInfo` on Forever, `UseContainerItem` selling, and the options window layout.
 
-## Next up: quest log cleanup (agreed 2026-11-29, not built yet)
+## Quest log cleanup (built 2026-11-29)
+- **`Cleanup.lua`** (`ns.Cleanup`): `CL:Candidates()` lists log quests not in `Engine.questIds` (ticked) and route quests `Engine:Outleveled` (unticked); complete or tracked/focused ones start unticked. Window `CosmiksQLCleanup` (12 rows, ticks in `CL.picked`), Abandon → confirm ("Yes, abandon N (no undo)") / Cancel → abandons one every 0.3 s: modern `C_QuestLog.SetSelectedQuest(id)` + `SetAbandonQuest` + `AbandonQuest`, legacy `SelectQuestLogEntry(index)` + `SetAbandonQuest` + `AbandonQuest`. Options window height 430 for the extra Leveling button. 483 tests pass. **Unverified in game:** whether Forever lets addons abandon without a prompt.
+
+## (Earlier plan) quest log cleanup
 - The user wants a button that abandons accepted quests that aren't on the CosmiksQL route. Agreed design: "Clean up quest log" (guide or Options > Leveling, `/cql cleanup`) opens a review window listing every quest in the log that's not in `ns.Engine.questIds` (and, unticked, outleveled route quests), each with a check box, level and reason. Unticked by default: quests that are complete (free XP), tracked/focused quests. "Abandon N quests" asks for confirmation (no undo) and then abandons via `C_QuestLog.SetSelectedQuest` + `SetAbandonQuest` + `AbandonQuest` (classic: SelectQuestLogEntry / SetAbandonQuest / AbandonQuest). Shows how many log slots it frees (of 20).
 - Still open from earlier: the auction house first in-game run (`/cql ah debug`), the friends test with a second player, the Mobalytics build import (waiting on the user's guide link).
 

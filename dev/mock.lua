@@ -393,3 +393,11 @@ MONEY_SET = {}
 function MoneyInputFrame_SetCopper(frame, c) MONEY_SET[frame] = c end
 StartPrice, BuyoutPrice = CreateFrame("Frame"), CreateFrame("Frame")
 AuctionFrame = CreateFrame("Frame")
+-- Abandoning quests (Cleanup.lua), legacy quest log
+SELECTED_LOG, ABANDONED = nil, {}
+function SelectQuestLogEntry(i) SELECTED_LOG = i end
+function SetAbandonQuest() end
+function AbandonQuest()
+    local q = SELECTED_LOG and LOG[SELECTED_LOG - 1]
+    if q then ABANDONED[#ABANDONED + 1] = q.id; table.remove(LOG, SELECTED_LOG - 1) end
+end
